@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Calluna">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192-v7.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-v7.png">
+  <title>Calluna: voice continuity for Hermes</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b0d0e;--panel:#111415;--panel-raised:#171a1b;--line:#282c2d;--text:#f1f3f2;--muted:#929897;--soft:#c0c6c3;--accent:#c7d9d1;--accent-ink:#111715;--danger:#edb4ae;--radius:22px}
+    *{box-sizing:border-box}
+    html,body{min-height:100%;margin:0}
+    body{min-height:100svh;display:grid;place-items:center;padding:20px;background:#080a0b;color:var(--text);font:15px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    button{font:inherit;color:inherit}
+    button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+    .app-shell{position:relative;display:flex;flex-direction:column;width:min(100%,440px);height:min(900px,calc(100svh - 40px));min-height:680px;padding:20px 22px 14px;overflow:hidden;border:1px solid #25292a;border-radius:34px;background:var(--bg);box-shadow:0 28px 90px #0008}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
+    .brand{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;letter-spacing:.01em}
+    .brand-mark{display:grid;place-items:center;width:26px;height:26px;border:1px solid #424b47;border-radius:50%;color:var(--accent);font-size:11px;letter-spacing:-.05em}
+    .status-pill{display:flex;align-items:center;gap:8px;max-width:190px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .status-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#777e7b}
+    #status[data-state="live"] .status-dot{background:#a8d9c2;box-shadow:0 0 0 3px #a8d9c21c}
+    #status[data-state="error"] .status-dot{background:var(--danger)}
+    .views{display:flex;flex:1;min-height:0;margin-top:12px}
+    .view{display:none;flex:1;min-height:0;flex-direction:column;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#353a3b transparent}
+    .view.active{display:flex}
+    .screen-head{padding:24px 2px 10px}
+    .eyebrow{margin:0 0 7px;color:#9da8a2;font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+    h1{margin:0;font-size:29px;font-weight:570;letter-spacing:-.045em;line-height:1.08}
+    .intro{max-width:34ch;margin:10px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+    .stage{display:flex;flex:1;min-height:280px;flex-direction:column;align-items:center;justify-content:center;padding:10px 0 14px;text-align:center}
+    .timer{min-height:20px;margin-bottom:13px;color:#aeb5b2;font-variant-numeric:tabular-nums;font-size:12px;letter-spacing:.12em}
+    .orb-wrap{position:relative;display:grid;place-items:center;width:202px;height:202px;margin:0 auto 11px}
+    .orb-ring{position:absolute;inset:9px;border:1px solid #303635;border-radius:50%;transition:transform .45s ease,border-color .45s ease}
+    .orb-ring.ring-two{inset:27px;border-color:#242928}
+    .orb{position:relative;display:grid;place-items:center;width:124px;height:124px;border:1px solid #3a4140;border-radius:50%;background:radial-gradient(circle at 50% 36%,#252c2a 0,#171b1a 62%,#111313 100%);box-shadow:inset 0 1px 0 #ffffff0b,0 12px 38px #0008;transition:background .4s ease,border-color .4s ease,transform .4s ease}
+    .wave{display:flex;align-items:center;justify-content:center;gap:4px;height:38px;color:#d4ded9}
+    .wave span{display:block;width:3px;height:12px;border-radius:99px;background:currentColor;opacity:.86;transition:height .35s ease}
+    .wave span:nth-child(2),.wave span:nth-child(6){height:21px}
+    .wave span:nth-child(3),.wave span:nth-child(5){height:30px}
+    .wave span:nth-child(4){height:17px}
+    .stage.is-live .orb-wrap .orb-ring{transform:scale(1.045);border-color:#73867e}
+    .stage.is-live .orb-wrap .ring-two{transform:scale(1.08);border-color:#49534f}
+    .stage.is-live .orb{border-color:#77877f;background:radial-gradient(circle at 50% 38%,#33413a 0,#1b2420 65%,#111513 100%)}
+    @media(prefers-reduced-motion:no-preference){.stage.is-live .wave span{animation:wave 920ms ease-in-out infinite alternate}.stage.is-live .wave span:nth-child(2){animation-delay:100ms}.stage.is-live .wave span:nth-child(3){animation-delay:190ms}.stage.is-live .wave span:nth-child(4){animation-delay:260ms}.stage.is-live .wave span:nth-child(5){animation-delay:340ms}.stage.is-live .wave span:nth-child(6){animation-delay:430ms}@keyframes wave{from{transform:scaleY(.54);opacity:.55}to{transform:scaleY(1.12);opacity:1}}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+    .stage-state{margin:2px 0 0;font-size:16px;font-weight:540;letter-spacing:-.01em}
+    .stage-sub{min-height:20px;margin:4px 0 16px;color:var(--muted);font-size:12px}
+    .call-controls{display:flex;align-items:center;justify-content:center;gap:16px;min-height:128px}
+    .call-button{display:grid;place-items:center;width:112px;height:112px;padding:12px;border:1px solid #d8e4de;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:650;line-height:1.25;text-align:center;box-shadow:0 8px 30px #b8d1c31c;cursor:pointer;transition:transform .18s ease,background .2s ease}
+    .call-button:active{transform:scale(.97)}
+    .call-button:disabled{opacity:1;cursor:default}
+    .hangup{padding:12px 16px;border:1px solid #51403e;border-radius:999px;background:#241a19;color:#f0c8c1;font-size:12px;font-weight:600;cursor:pointer}
+    .hangup[hidden]{display:none}
+    .voice-current{display:flex;align-items:center;justify-content:center;gap:9px;margin:14px 0 0;color:var(--muted);font-size:12px}
+    .voice-current button{padding:4px 0;border:0;background:none;color:var(--text);font-size:12px;font-weight:600;cursor:pointer}
+    .voice-current button span+span{margin-left:7px;color:var(--muted);font-weight:450}
+    .conversation{flex:0 0 145px;min-height:120px;margin-top:8px;padding:14px 15px 12px;border:1px solid var(--line);border-radius:18px;background:#101213}
+    .conversation-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+    .conversation-head h2{margin:0;font-size:12px;font-weight:620;letter-spacing:.01em}
+    .conversation-head span{color:var(--muted);font-size:10px}
+    .log{height:91px;overflow-y:auto;color:#d9dddb;font-size:12px;line-height:1.5;white-space:pre-wrap;scrollbar-width:thin;scrollbar-color:#353a3b transparent}
+    .log:empty::before{content:"Your live transcript will appear here.";color:#7d8581}
+    .log>div{padding:2px 0}
+    .u{color:#d4e2dc}.a{color:#f0f2f1}.s{color:#9da7a2}
+    .tabbar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:13px;padding:5px;border:1px solid var(--line);border-radius:18px;background:#121516}
+    .tab{min-height:42px;border:0;border-radius:13px;background:transparent;color:#858d89;font-size:12px;font-weight:550;cursor:pointer;transition:background .2s ease,color .2s ease}
+    .tab[aria-current="page"]{background:#222726;color:#eef2ef}
+    .tab:active{transform:scale(.98)}
+    .screen-head.compact{padding-bottom:20px}
+    .voice-list{display:grid;gap:8px;padding:2px 0 18px}
+    .voice-option{display:flex;align-items:center;gap:13px;width:100%;min-height:64px;padding:10px 12px;border:1px solid #242829;border-radius:16px;background:#111415;text-align:left;cursor:pointer;transition:border-color .2s ease,background .2s ease}
+    .voice-option[aria-pressed="true"]{border-color:#6c7c74;background:#171d1a}
+    .voice-badge{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border:1px solid #343a38;border-radius:50%;color:#c8d8d0;font-size:13px;font-weight:620}
+    .voice-copy{display:grid;gap:2px;flex:1}
+    .voice-name{font-size:13px;font-weight:590}
+    .voice-tone{color:var(--muted);font-size:11px}
+    .voice-selected{color:#c7d9d1;font-size:10px}
+    .context-stack{display:grid;gap:10px;padding:4px 0 18px}
+    .context-block{padding:15px;border:1px solid var(--line);border-radius:17px;background:#111415}
+    .context-block h2{margin:0 0 6px;font-size:13px;font-weight:620}
+    .context-block p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+    #hindsightHint,#contextHint{margin:0;color:#bdc4c0}
+    #contextSummary{margin:12px 0 0;padding:12px 13px;border:1px solid #343a38;border-radius:12px;background:#171b1a;color:#e1e7e3;font-size:12px;line-height:1.55;white-space:pre-line}
+    #contextSummary[hidden]{display:none}
+    .secondary{margin-top:12px;padding:10px 13px;border:1px solid #414846;border-radius:999px;background:#1b201e;color:#e2e8e4;font-size:11px;cursor:pointer}
+    .secondary:disabled{opacity:.48;cursor:not-allowed}
+    .auth{overflow-wrap:anywhere}
+    .auth a{color:var(--accent);text-underline-offset:3px}
+    #login{margin-top:12px;padding:10px 13px;border:1px solid #55645c;border-radius:999px;background:#c7d9d1;color:#111715;font-size:11px;font-weight:620;cursor:pointer}
+    #login[style*="display: none"]{display:none!important}
+    @media(max-width:520px){body{display:block;padding:0;background:var(--bg)}.app-shell{width:100%;height:100svh;min-height:620px;border:0;border-radius:0;padding:max(16px,env(safe-area-inset-top)) 20px max(12px,env(safe-area-inset-bottom));box-shadow:none}.views{margin-top:4px}.screen-head{padding-top:20px}.stage{min-height:250px}.conversation{flex-basis:134px}.log{height:82px}.tabbar{margin-bottom:2px}}
+    @media(max-height:740px) and (min-width:521px){.app-shell{min-height:620px}.screen-head{padding-top:14px}.stage{min-height:245px}.orb-wrap{width:174px;height:174px}.orb{width:108px;height:108px}.conversation{flex-basis:128px}.log{height:76px}}
+
+    /* Minimal full-screen voice-chat view: title, timer, dome, mic. */
+    body{display:block;min-height:100svh;padding:0;background:#090a0b}
+    .app-shell{position:relative;display:block;width:100%;max-width:480px;height:100svh;min-height:560px;margin:0 auto;padding:0;overflow:hidden;border:0;border-radius:0;background:#090a0b;box-shadow:none}
+    .topbar{position:absolute;z-index:5;top:calc(17px + env(safe-area-inset-top));left:0;right:0;justify-content:center;min-height:34px}
+    .brand{justify-content:center;font-size:14px;font-weight:560;letter-spacing:0}
+    .brand-mark,.status-pill{display:none}
+    .views{position:absolute;inset:0;display:block;margin:0}
+    .view{position:absolute;inset:0;display:none;min-height:0;overflow:hidden;padding:0}
+    .view.active{display:block}
+    #view-live .screen-head,#view-live .conversation{display:none}
+    #view-live .stage{position:absolute;inset:0;display:block;min-height:0;margin:0;padding:0;overflow:hidden;text-align:center;isolation:isolate}
+    #view-live .stage::before,#view-live .stage::after{content:"";position:absolute;z-index:-1;left:50%;bottom:-45vh;width:min(145vw,760px);height:min(90vh,760px);transform:translateX(-50%);border:1px solid #202325;border-radius:50%;pointer-events:none}
+    #view-live .stage::after{bottom:-42vh;width:min(132vw,700px);height:min(82vh,700px);border-color:#171a1c}
+    #view-live .timer{position:absolute;top:calc(62px + env(safe-area-inset-top));left:0;width:100%;min-height:0;margin:0;color:#8d9294;font-size:11px;letter-spacing:.14em}
+    #view-live .orb-wrap{display:none}
+    #view-live .stage-state{position:absolute;top:36%;left:16px;right:16px;margin:0;transform:translateY(-50%);color:#e5e7e6;font-size:14px;font-weight:500}
+    #view-live .stage-sub{position:absolute;top:calc(36% + 24px);left:18px;right:18px;min-height:0;margin:0;color:#777d7f;font-size:11px}
+    #view-live .call-controls{position:absolute;z-index:2;right:0;bottom:calc(31vh + env(safe-area-inset-bottom));left:0;display:block;min-height:0}
+    #view-live .call-button{position:absolute;top:0;left:50%;display:grid;width:60px;height:60px;padding:0;transform:translateX(-50%);border:1px solid #f1f2f1;border-radius:50%;background:#e9eceb;color:#191b1b;box-shadow:none;font-size:0}
+    #view-live .call-button:active{transform:translateX(-50%) scale(.95)}
+    #view-live .call-button:disabled{opacity:1}
+    #view-live .call-button::before{content:"";position:absolute;top:14px;left:50%;width:8px;height:15px;transform:translateX(-50%);border:1.5px solid currentColor;border-radius:6px;background:linear-gradient(currentColor,currentColor) center bottom/1.5px 5px no-repeat}
+    #view-live .call-button::after{content:"";position:absolute;top:22px;left:50%;width:20px;height:13px;transform:translateX(-50%);border:1.5px solid currentColor;border-top:0;border-radius:0 0 12px 12px}
+    #view-live .hangup{position:absolute;top:82px;left:50%;transform:translateX(-50%);padding:9px 12px;border-radius:999px;font-size:10px}
+    #view-live .voice-current{position:absolute;z-index:2;right:0;bottom:calc(12vh + env(safe-area-inset-bottom));left:0;justify-content:center;margin:0;color:#777d7f;font-size:9px;letter-spacing:.08em}
+    #view-live .voice-current button{font-size:10px;letter-spacing:0}
+    #view-live .voice-current button span+span{margin-left:5px;color:#777d7f;font-size:9px}
+    #view-live .log,#view-live #turnLabel{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    body[data-screen="live"] .tabbar{display:grid;position:absolute;z-index:6;right:18px;bottom:calc(12px + env(safe-area-inset-bottom));left:18px;grid-template-columns:repeat(4,1fr);gap:4px;max-width:444px;margin:0 auto;padding:4px;border:1px solid #34383b;border-radius:999px;background:linear-gradient(155deg,#202326e8,#121416ed);box-shadow:0 10px 32px #0008,inset 0 1px 0 #ffffff0b;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+    body:not([data-screen="live"]) .view:not(.active){display:none}
+    body:not([data-screen="live"]) #view-voices,body:not([data-screen="live"]) #view-context,body:not([data-screen="live"]) #view-transcription{overflow-y:auto;padding:78px 20px 86px}
+    body:not([data-screen="live"]) .screen-head{padding:14px 2px 18px}
+    body:not([data-screen="live"]) .screen-head h1{font-size:25px}
+    body[data-screen="transcription"] #view-transcription{display:flex;flex-direction:column}
+    #view-transcription .conversation{display:flex;flex:1;min-height:0;flex-direction:column;margin:0}
+    #view-transcription .log{height:auto;flex:1;min-height:0}
+    body:not([data-screen="live"]) .tabbar{position:absolute;z-index:6;right:20px;bottom:calc(12px + env(safe-area-inset-bottom));left:20px;display:grid;max-width:440px;margin:0 auto}
+    @media(max-width:520px){.app-shell{width:100%;height:100svh;min-height:560px;padding:0;border:0;border-radius:0;box-shadow:none}}
+    body{background:#08090a}
+    .app-shell{background:radial-gradient(ellipse 100% 65% at 50% 78%,#25282b 0%,#1a1c1f 38%,#101214 70%,#090a0b 100%)}
+    #view-live .stage::before{border-color:#ffffff0d;background:radial-gradient(ellipse at 50% 48%,#d8dde00c,transparent 70%);filter:blur(.6px)}
+    #view-live .stage::after{border-color:#ffffff07;background:radial-gradient(ellipse at 50% 48%,#d8dde008,transparent 72%);filter:blur(.8px)}
+    #view-live .call-button{width:68px;height:68px;border-color:#e5e7e8;background:radial-gradient(circle at 34% 27%,#f1f2f3 0%,#d7dadd 48%,#aeb4b8 100%);box-shadow:0 12px 38px #0009,inset 0 1px 3px #ffffffaa}
+    #view-live .call-button::before,#view-live .call-button::after{content:none;display:none}
+    .mic-icon{position:relative;display:block;width:20px;height:24px;margin:0;border:0}
+    .mic-capsule{position:absolute;top:0;left:6px;width:8px;height:16px;border:1.5px solid currentColor;border-radius:7px}
+    .mic-arc{position:absolute;top:7px;left:0;width:20px;height:13px;border:1.5px solid currentColor;border-top:0;border-radius:0 0 12px 12px}
+    .mic-stand{position:absolute;top:17px;left:50%;width:11px;height:7px;transform:translateX(-50%);background:linear-gradient(currentColor,currentColor) center top/1.5px 6px no-repeat,linear-gradient(currentColor,currentColor) center bottom/11px 1.5px no-repeat}
+    .mic-icon::after{content:"";position:absolute;top:-2px;left:9px;display:none;width:2px;height:28px;transform:rotate(42deg);border-radius:2px;background:currentColor}
+    #view-live .call-button.is-live.is-muted{border-color:#765b57;background:radial-gradient(circle at 35% 28%,#493735 0%,#302827 55%,#211f20 100%);color:#f0c8c1;box-shadow:0 12px 38px #0009,inset 0 1px 3px #ffffff1a}
+    #view-live .call-button.is-muted .mic-icon::after{display:block}
+    #view-live .call-button.is-live.is-muted::before{animation:none;opacity:.18;box-shadow:none}
+    #view-live .call-button.is-live.is-muted .mic-icon{transform:none}
+    .status-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    #view-live .call-button.is-live{background:radial-gradient(circle at 35% 28%,#555a5d 0%,#34383b 55%,#242729 100%);border-color:#64696c;color:#f1f2f2}
+    #view-live .call-button.is-live::before{content:"";display:block;position:absolute;z-index:-1;inset:-10px;width:auto;height:auto;background:none;border:1px solid #c7d9d16e;border-radius:50%;opacity:var(--mic-ring-opacity,.24);transform:scale(var(--mic-ring-scale,1));box-shadow:0 0 var(--mic-glow,10px) #c7d9d138;pointer-events:none;transition:opacity .12s ease,transform .12s ease,box-shadow .12s ease}
+    #view-live .call-button.is-live .mic-icon{transform:scale(var(--mic-icon-scale,1));transition:transform .12s ease}
+    #view-live .call-button.is-speaking::before{animation:none}
+    @media(prefers-reduced-motion:no-preference){#view-live .call-button.is-live:not(.is-speaking)::before{animation:mic-listen-pulse 1.8s ease-in-out infinite}@keyframes mic-listen-pulse{0%,100%{opacity:.16;transform:scale(.98)}50%{opacity:.42;transform:scale(1.12)}}}
+    .tab{border-radius:999px;color:#a0a5a7;transition:background .25s ease,color .25s ease,transform .2s ease}
+    .tab[aria-current="page"]{background:linear-gradient(180deg,#3a3e41,#292d30);color:#f0f1f2;box-shadow:inset 0 1px 0 #ffffff18}
+    #view-live .voice-current{display:none}
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <div class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><span>Calluna</span></div>
+      <div class="status-pill" id="status" data-state="ready" role="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="statusText">Ready</span></div>
+    </div>
+
+    <div class="views">
+      <section class="view active" id="view-live" aria-labelledby="liveTitle">
+        <div class="screen-head">
+          <p class="eyebrow">Real-time voice</p>
+          <h1 id="liveTitle">Voice with continuity</h1>
+          <p class="intro">Keep the thread across live calls. Your Hermes profile and bounded recap travel with you.</p>
+        </div>
+        <div class="stage" id="voiceStage">
+          <div class="timer" id="timer">00:00</div>
+          <div class="orb-wrap" aria-hidden="true">
+            <div class="orb-ring"></div><div class="orb-ring ring-two"></div>
+            <div class="orb"><div class="wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+          </div>
+          <p class="stage-state" id="stageState">Start Recording</p>
+          <p class="stage-sub" id="stageSub">Tap the mic to begin.</p>
+          <div class="call-controls">
+            <button id="start" class="call-button" type="button" aria-label="Start live voice call" aria-pressed="false"><span class="mic-icon" aria-hidden="true"><span class="mic-capsule"></span><span class="mic-arc"></span><span class="mic-stand"></span></span><span id="startLabel" class="status-sr">Start call</span></button>
+            <button id="stop" class="hangup" type="button" hidden>End call</button>
+          </div>
+          <p class="voice-current">Voice <button id="voiceShortcut" type="button" aria-label="Choose voice"><span id="voiceName">Sol</span></button></p>
+        </div>
+      </section>
+
+      <section class="view" id="view-voices" aria-labelledby="voicesTitle" hidden>
+        <div class="screen-head compact">
+          <p class="eyebrow">Voice library</p>
+          <h1 id="voicesTitle">Choose a voice</h1>
+          <p class="intro">Pick the sound that feels right. A change applies to your next call.</p>
+        </div>
+        <div class="voice-list" id="voiceList">
+          <button class="voice-option" type="button" data-voice="arbor" aria-pressed="false"><span class="voice-badge">A</span><span class="voice-copy"><span class="voice-name">Arbor</span><span class="voice-tone">Easygoing and versatile</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="breeze" aria-pressed="false"><span class="voice-badge">B</span><span class="voice-copy"><span class="voice-name">Breeze</span><span class="voice-tone">Animated and earnest</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="cove" aria-pressed="false"><span class="voice-badge">C</span><span class="voice-copy"><span class="voice-name">Cove</span><span class="voice-tone">Composed and direct</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="ember" aria-pressed="false"><span class="voice-badge">E</span><span class="voice-copy"><span class="voice-name">Ember</span><span class="voice-tone">Confident and optimistic</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="juniper" aria-pressed="false"><span class="voice-badge">J</span><span class="voice-copy"><span class="voice-name">Juniper</span><span class="voice-tone">Open and upbeat</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="maple" aria-pressed="false"><span class="voice-badge">M</span><span class="voice-copy"><span class="voice-name">Maple</span><span class="voice-tone">Cheerful and candid</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="sol" aria-pressed="true"><span class="voice-badge">S</span><span class="voice-copy"><span class="voice-name">Sol</span><span class="voice-tone">Savvy and relaxed</span></span><span class="voice-selected">Selected</span></button>
+          <button class="voice-option" type="button" data-voice="spruce" aria-pressed="false"><span class="voice-badge">S</span><span class="voice-copy"><span class="voice-name">Spruce</span><span class="voice-tone">Calm and affirming</span></span><span class="voice-selected"></span></button>
+          <button class="voice-option" type="button" data-voice="vale" aria-pressed="false"><span class="voice-badge">V</span><span class="voice-copy"><span class="voice-name">Vale</span><span class="voice-tone">Bright and inquisitive</span></span><span class="voice-selected"></span></button>
+        </div>
+      </section>
+
+      <section class="view" id="view-context" aria-labelledby="contextTitle" hidden>
+        <div class="screen-head compact">
+          <p class="eyebrow">Session context</p>
+          <h1 id="contextTitle">What carries over</h1>
+          <p class="intro">Live calls are separate sessions. These are the small, explicit bridges between them.</p>
+        </div>
+        <div class="context-stack">
+          <section class="context-block"><h2>Hindsight memory</h2><p id="hindsightHint">Checking memory…</p></section>
+          <section class="context-block"><h2>Previous call</h2><p id="contextHint">Checking server-saved context…</p><p id="contextSummary" hidden></p><button id="clearContext" class="secondary" type="button" disabled>Forget previous call context</button></section>
+          <section class="context-block"><h2>Codex sign-in</h2><p id="auth" class="auth">Checking sign-in…</p><button id="login" type="button" style="display:none">Sign in to Codex</button></section>
+          <section class="context-block"><h2>Microphone</h2><p>Allow microphone access when the browser asks. Live audio needs this secure HTTPS page.</p></section>
+        </div>
+      </section>
+
+      <section class="view" id="view-transcription" aria-labelledby="transcriptionTitle" hidden>
+        <div class="screen-head compact">
+          <p class="eyebrow">Live transcript</p>
+          <h1 id="transcriptionTitle">Transcription</h1>
+          <p class="intro">Your words and replies appear here during the call.</p>
+        </div>
+        <section class="conversation" aria-label="Conversation transcript">
+          <div class="conversation-head"><h2>Conversation</h2><span id="turnLabel">Waiting for you</span></div>
+          <div id="log" class="log" aria-live="polite"></div>
+        </section>
+      </section>
+    </div>
+
+    <nav class="tabbar" aria-label="Main navigation">
+      <button class="tab" type="button" data-screen="live" aria-current="page">Live</button>
+      <button class="tab" type="button" data-screen="voices" aria-current="false">Voices</button>
+      <button class="tab" type="button" data-screen="context" aria-current="false">Context</button>
+      <button class="tab" type="button" data-screen="transcription" aria-current="false">Transcript</button>
+    </nav>
+  </main>
+
+  <script>
+    if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js',{scope:'/'}).catch(()=>{});
+    const startBtn=document.querySelector('#start'),stopBtn=document.querySelector('#stop'),statusEl=document.querySelector('#status'),statusText=document.querySelector('#statusText'),stageState=document.querySelector('#stageState'),stageSub=document.querySelector('#stageSub'),stage=document.querySelector('#voiceStage'),startLabel=document.querySelector('#startLabel'),timerEl=document.querySelector('#timer'),logEl=document.querySelector('#log'),authEl=document.querySelector('#auth'),loginBtn=document.querySelector('#login'),contextHint=document.querySelector('#contextHint'),contextSummaryEl=document.querySelector('#contextSummary'),hindsightHint=document.querySelector('#hindsightHint'),clearContextBtn=document.querySelector('#clearContext'),voiceNameEl=document.querySelector('#voiceName'),turnLabel=document.querySelector('#turnLabel');
+    let pc=null,dc=null,stream=null,threadId=null,audio=null,live=false,micMuted=false,callTranscript=[],callId=null,turnSequence=0,contextCache=null,contextWriteChain=Promise.resolve(),contextSyncErrorShown=false,hindsightPolls=0,connectedAt=0,timerHandle=null,micContext=null,micAnalyser=null,micSource=null,micSamples=null,micFrame=0,voiceConfig={profile:null,assistantName:'Assistant'};
+    const LEGACY_CONTEXT_KEY='hermes.gptlive.previous-call.v1',VOICE_KEY='hermes.gptlive.voice.v1';
+    const VOICES=['arbor','breeze','cove','ember','juniper','maple','sol','spruce','vale'];
+    let selectedVoice=readVoice();
+    function readVoice(){try{const v=localStorage.getItem(VOICE_KEY);return VOICES.includes(v)?v:'sol'}catch{return 'sol'}}
+    function log(text,cls='s'){const d=document.createElement('div');d.className=cls;d.textContent=text;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight}
+    function setStatus(text){statusText.textContent=text;const s=text.toLowerCase();statusEl.dataset.state=live?'live':s.includes('error')||s.includes('failed')?'error':s.includes('negotiat')||s.includes('requesting')||s.includes('connect')?'connecting':'ready';if(live){stageState.textContent='Connected. Talk naturally.';stageSub.textContent=micMuted?'Microphone muted. Assistant can keep going. Tap the mic to unmute.':'Your call is live.'}else if(s.includes('requesting')){stageState.textContent='Microphone permission';stageSub.textContent='Allow access to start your call.'}else if(s.includes('negotiat')||s.includes('connect')){stageState.textContent='Connecting';stageSub.textContent='Setting up your live session.'}else if(s.includes('error')||s.includes('failed')){stageState.textContent='Could not connect';stageSub.textContent=text}else if(s.includes('ended')){stageState.textContent='Call ended';stageSub.textContent='Ready when you are.'}else{stageState.textContent='Start Recording';stageSub.textContent='Tap the mic to begin.'}}
+    function renderContext(data){contextCache=data||null;const exists=!!(data&&data.summary);clearContextBtn.disabled=!exists;contextSummaryEl.hidden=!exists;contextSummaryEl.textContent=exists?data.summary:'';if(exists){const state=data.status==='interrupted'?'Last call stopped when the browser closed.':data.status==='active'?'Saved turns from an interrupted call.':'Last call saved on this server.';contextHint.textContent=`${state} ${data.turn_count||0} turns. This recap is available to GPT-Live.`}else{contextHint.textContent='No previous call saved on the server yet. Transcript turns autosave as the call goes.'}}
+    function formatCarryover(data){if(!data||!data.summary)return '';const recent=(data.transcript||[]).slice(-6).map(t=>`${t.role==='user'?'User':voiceConfig.assistantName}: ${t.text}`).join('\n');return (`Previous live voice call recap (historical context only):\n${data.summary}${recent?'\nRecent transcript lines:\n'+recent:''}`).slice(-6000)}
+    async function refreshContext(){try{const query=callId?'?exclude_call_id='+encodeURIComponent(callId):'';let response=await fetch('/context'+query,{cache:'no-store'});if(!response.ok)throw new Error(`server returned ${response.status}`);let payload=await response.json(),previous=payload.previous||null;if(!previous){let legacy='';try{legacy=localStorage.getItem(LEGACY_CONTEXT_KEY)||''}catch{}if(legacy){const imported=await fetch('/context/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({transcript:legacy})});if(imported.ok){const moved=await imported.json();previous=moved.previous||null;try{localStorage.removeItem(LEGACY_CONTEXT_KEY)}catch{}}}}else if(previous){try{localStorage.removeItem(LEGACY_CONTEXT_KEY)}catch{}}renderContext(previous);return previous}catch(error){contextHint.textContent='Server context is unavailable right now.';contextSummaryEl.hidden=true;return null}}
+    async function startServerCall(id){try{const response=await fetch('/context/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({call_id:id})});if(!response.ok)throw new Error(`server returned ${response.status}`);const payload=await response.json(),previous=payload.previous||null;renderContext(previous);return formatCarryover(previous)}catch(error){if(!contextSyncErrorShown){log('Server context could not start syncing. The call can still continue, but its recap may not save.','s');contextSyncErrorShown=true}return formatCarryover(contextCache)}}
+    function saveTurnToServer(turn){if(!callId)return;const id=callId;contextWriteChain=contextWriteChain.then(async()=>{const response=await fetch('/context/turn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({call_id:id,turn_id:`${id}:${turn.sequence}`,sequence:turn.sequence,role:turn.role,text:turn.text}),keepalive:true});if(!response.ok)throw new Error(`server returned ${response.status}`)}).catch(()=>{if(!contextSyncErrorShown){log('A transcript turn could not sync to the server yet.','s');contextSyncErrorShown=true}})}
+    async function finishServerCall(){if(!callId)return;const id=callId;await contextWriteChain;try{const response=await fetch('/context/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({call_id:id}),keepalive:true});if(!response.ok)throw new Error(`server returned ${response.status}`)}catch{if(!contextSyncErrorShown)log('The server could not finish saving this recap.','s')}callId=null;await refreshContext()}
+    async function clearServerContext(){try{const response=await fetch('/context',{method:'DELETE'});if(!response.ok)throw new Error(`server returned ${response.status}`);contextCache=null;renderContext(null);callTranscript=[];log('Previous-call recap cleared from the server.','s')}catch(error){contextHint.textContent='Could not clear the server-saved recap.'}}
+    function refreshVoiceUi(){voiceNameEl.textContent=selectedVoice.charAt(0).toUpperCase()+selectedVoice.slice(1);document.querySelectorAll('[data-voice]').forEach(b=>{const chosen=b.dataset.voice===selectedVoice;b.setAttribute('aria-pressed',String(chosen));b.querySelector('.voice-selected').textContent=chosen?'Selected':''})}
+    function showScreen(name){document.body.dataset.screen=name;document.querySelectorAll('.view').forEach(v=>{const active=v.id==='view-'+name;v.classList.toggle('active',active);v.hidden=!active});document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-current',String(b.dataset.screen===name?'page':'false')));if(name==='context')refreshContext()}
+    async function loadConfig(){try{const r=await fetch('/config',{cache:'no-store'});if(r.ok){const x=await r.json();voiceConfig={profile:x.profile||null,assistantName:x.assistantName||'Assistant'}}}catch{}}
+    async function checkHindsight(){if(!voiceConfig.profile){hindsightHint.textContent='No Hermes profile configured; saved live-call recaps still work.';return}try{const r=await fetch('/api/plugins/talk-desktop/codexlive/memory-status?profile='+encodeURIComponent(voiceConfig.profile),{cache:'no-store'});const x=await r.json();if(x.count)hindsightHint.textContent=`Ready. ${x.count} stored facts can provide extra context.`;else if(x.state==='warming'||x.refreshing)hindsightHint.textContent='Warming up. A call can still start while memory refreshes.';else if(x.state==='empty')hindsightHint.textContent='Reachable, but no matching starter memories were found.';else hindsightHint.textContent='Unavailable right now. Your saved live profile still applies.';if(x.refreshing&&hindsightPolls++<30)setTimeout(checkHindsight,500)}catch{hindsightHint.textContent='Status unavailable. Your saved live profile still applies.'}}
+    function addTurn(role,text){text=String(text||'').trim();if(!text)return;const turn={role,text,sequence:turnSequence++};callTranscript.push(turn);if(callTranscript.length>40)callTranscript=callTranscript.slice(-40);saveTurnToServer(turn);turnLabel.textContent=role==='user'?'You spoke':'Reply received'}
+    function send(obj){if(dc&&dc.readyState==='open')dc.send(JSON.stringify(obj))}
+    function delegationText(msg){const item=msg.item||{};return(item.content||[]).map(x=>x.text||'').join('').trim()}
+    async function handleDelegation(msg){const item=msg.item||{},id=String(item.id||'');let req=delegationText(msg);if(!req)req='the latest spoken task';log('Delegating: '+req,'s');try{const t0=performance.now(),r=await fetch('/delegate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request:req})}),data=await r.json(),ok=r.ok&&data.ok===true,result=data.result||data.detail||'Hermes returned no text.',fast=!!data.fast_path,memory=!!data.memory_recall,note=ok?(memory?'Hindsight returned stored memories; treat them as historical facts, not live state. Reply briefly and naturally. ':fast?'Fast local helper returned. Do not claim more than this result confirms; reply briefly. ':'Hermes completed the delegated task. Do not claim more than this result verifies; reply briefly and naturally. '):(fast?'The fast local helper FAILED. Tell the user honestly it was not completed. ':'Hermes task FAILED or did not complete. Tell the user honestly that it was not completed; do not imply success. ');send({type:'delegation.context.append',delegation_item_id:id,content:[{type:'input_text',text:note+result}]});log((ok?(memory?'Hindsight recalled':fast?'Fast helper returned':'Hermes completed'):'Task failed')+' ('+Math.round(performance.now()-t0)+' ms). '+(ok?'':result),'s')}catch(e){send({type:'delegation.context.append',delegation_item_id:id,content:[{type:'input_text',text:'The delegated task FAILED and was not completed. Tell the user honestly: '+e.message}]});log('Task failed: '+e.message,'s')}}
+    function onEvent(raw){let m;try{m=JSON.parse(raw)}catch{return}const t=m.type;if(t==='input_transcript.added'){const x=(m.item||{}).text;if(x){addTurn('user',x);log('You: '+x,'u')}}else if(t==='output_transcript.added'){const x=(m.item||{}).text;if(x){addTurn('assistant',x);log('Assistant: '+x,'a')}}else if(t==='delegation.created'){handleDelegation(m)}else if(t==='turn.created'){if(m.turn?.role==='assistant')log('Assistant is speaking…','s')}else if(t==='session.started'){setStatus('Live session connected. Talk naturally.')}}
+    function startTimer(){connectedAt=Date.now();clearInterval(timerHandle);timerHandle=setInterval(()=>{const seconds=Math.floor((Date.now()-connectedAt)/1000);timerEl.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')},1000)}
+    async function prepareMicFeedback(){const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass||!stream)return;try{micContext=new AudioContextClass();micAnalyser=micContext.createAnalyser();micAnalyser.fftSize=256;micSource=micContext.createMediaStreamSource(stream);micSource.connect(micAnalyser);micSamples=new Uint8Array(micAnalyser.fftSize);await micContext.resume()}catch{stopMicFeedback()}}
+    function startMicFeedback(){stageSub.textContent=micMuted?'Microphone muted. Assistant can keep going. Tap the mic to unmute.':'Listening for your voice.';if(!micAnalyser||!micSamples)return;const sample=micSamples;const tick=()=>{if(!live||!micAnalyser)return;if(micMuted){startBtn.classList.remove('is-speaking');startBtn.style.setProperty('--mic-ring-scale','1');startBtn.style.setProperty('--mic-ring-opacity','.18');startBtn.style.setProperty('--mic-icon-scale','1');startBtn.style.setProperty('--mic-glow','0px');micFrame=requestAnimationFrame(tick);return}micAnalyser.getByteTimeDomainData(sample);let sum=0;for(let i=0;i<sample.length;i++){const v=(sample[i]-128)/128;sum+=v*v}const rms=Math.sqrt(sum/sample.length),level=Math.max(0,Math.min(1,(rms-.012)/.11)),speaking=rms>.025;startBtn.classList.toggle('is-speaking',speaking);startBtn.style.setProperty('--mic-ring-scale',(1+level*.18).toFixed(3));startBtn.style.setProperty('--mic-ring-opacity',(0.2+level*.72).toFixed(3));startBtn.style.setProperty('--mic-icon-scale',(1+level*.12).toFixed(3));startBtn.style.setProperty('--mic-glow',`${Math.round(10+level*24)}px`);const label=speaking?'I can hear you.':'Listening for your voice.';if(stageSub.textContent!==label)stageSub.textContent=label;micFrame=requestAnimationFrame(tick)};micFrame=requestAnimationFrame(tick)}
+    function stopMicFeedback(){if(micFrame)cancelAnimationFrame(micFrame);micFrame=0;startBtn.classList.remove('is-speaking');['--mic-ring-scale','--mic-ring-opacity','--mic-icon-scale','--mic-glow'].forEach(x=>startBtn.style.removeProperty(x));if(micSource){try{micSource.disconnect()}catch{}}micSource=null;micAnalyser=null;micSamples=null;if(micContext){try{micContext.close().catch(()=>{})}catch{}}micContext=null}
+    function updateMicButton(){const label=!live?'Start live voice call':micMuted?'Unmute microphone':'Mute microphone';startBtn.classList.toggle('is-muted',live&&micMuted);startBtn.setAttribute('aria-label',label);startBtn.setAttribute('aria-pressed',String(live&&micMuted));startLabel.textContent=!live?'Start call':micMuted?'Unmute microphone':'Mute microphone'}
+    function toggleMic(){if(!live)return;micMuted=!micMuted;stream?.getAudioTracks().forEach(track=>{track.enabled=!micMuted});updateMicButton();startBtn.classList.remove('is-speaking');stageSub.textContent=micMuted?'Microphone muted. Assistant can keep going. Tap the mic to unmute.':'Listening for your voice.';log(micMuted?'Microphone muted. Live call continues.':'Microphone unmuted.','s')}
+    function handleMicButton(){if(live)toggleMic();else start()}
+    async function start(){if(live)return;micMuted=false;updateMicButton();callTranscript=[];callId=null;turnSequence=0;contextWriteChain=Promise.resolve();contextSyncErrorShown=false;logEl.innerHTML='';turnLabel.textContent='Waiting for you';startBtn.disabled=true;startLabel.textContent='Connecting';setStatus('Requesting microphone permission…');try{await loadConfig();if(!window.isSecureContext)throw new Error('Open the HTTPS URL, not the old HTTP address.');stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});await prepareMicFeedback();callId=crypto.randomUUID();await refreshContext();const carried=await startServerCall(callId);pc=new RTCPeerConnection();stream.getTracks().forEach(t=>pc.addTrack(t,stream));dc=pc.createDataChannel('oai-events');dc.onopen=()=>{setStatus('Live session connected. Talk naturally.');log('Event channel connected.','s')};dc.onmessage=e=>onEvent(e.data);pc.ontrack=e=>{audio=new Audio();audio.autoplay=true;audio.srcObject=e.streams[0];audio.play().catch(()=>{});log('Live audio connected.','s')};pc.onconnectionstatechange=()=>{if(pc){setStatus('WebRTC: '+pc.connectionState);if(pc.connectionState==='failed')stop()}};setStatus('Negotiating GPT-Live…');const offer=await pc.createOffer();await pc.setLocalDescription(offer);const r=await fetch('/api/plugins/talk-desktop/codexlive/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language:'en',profile:voiceConfig.profile,voice:selectedVoice,previousCallContext:carried,offer:offer.sdp})}),data=await r.json();if(!r.ok)throw new Error(data.detail||data.error||'Live broker rejected the session');if(!data.answer)throw new Error('No SDP answer from Hermes live broker');if(Array.isArray(data.droppedFields)&&data.droppedFields.includes('prompt'))log('Live server rejected the context prompt. Hindsight/profile context was not attached.','s');else if(data.hindsightContextCount)log(`Hindsight context attached: ${data.hindsightContextCount} stored facts (${data.hindsightContextState}).`,'s');else log(`Hindsight context ${data.hindsightContextState||'warming'}; saved profile context still applies.`,'s');if(data.hindsightWarning)log(data.hindsightWarning,'s');if(carried){if(Array.isArray(data.droppedFields)&&data.droppedFields.includes('prompt'))log('The live broker dropped the previous-call recap.','s');else log('Previous-call recap attached to the live voice session.','s')}threadId=data.threadId||null;await pc.setRemoteDescription({type:'answer',sdp:data.answer});if(carried){contextHint.textContent=Array.isArray(data.droppedFields)&&data.droppedFields.includes('prompt')?'Saved on the server, but the live broker did not accept the recap.':'Previous-call recap attached from server storage.'}live=true;stage.classList.add('is-live');startBtn.classList.add('is-live');startBtn.disabled=false;updateMicButton();stopBtn.hidden=false;startTimer();setStatus('Live session connected. Talk naturally.');startMicFeedback();log('Connected to GPT-Live through Hermes.','s')}catch(e){setStatus('Error: '+e.message);log('Error: '+e.message,'s');cleanup();startBtn.disabled=false;startLabel.textContent='Start call'}}
+    async function stop(){if(!pc&&!stream)return;try{if(threadId)await fetch('/api/plugins/talk-desktop/codexlive/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({threadId})})}catch{}await finishServerCall();cleanup();setStatus('Call ended.');startBtn.disabled=false;startLabel.textContent='Start call';stopBtn.hidden=true;turnLabel.textContent=callTranscript.length?'Call complete':'No transcript yet';log('Call ended.','s')}
+    function cleanup(){live=false;micMuted=false;updateMicButton();stopMicFeedback();stage.classList.remove('is-live');startBtn.classList.remove('is-live');threadId=null;clearInterval(timerHandle);timerHandle=null;connectedAt=0;timerEl.textContent='00:00';if(audio){audio.pause();audio.srcObject=null}if(dc){try{dc.close()}catch{}}if(pc){try{pc.close()}catch{}}if(stream)stream.getTracks().forEach(t=>t.stop());audio=dc=pc=stream=null}
+    window.addEventListener('pagehide',()=>{if(!live||!callId||!navigator.sendBeacon)return;const payload=JSON.stringify({call_id:callId,turns:callTranscript.slice(-4)});navigator.sendBeacon('/context/snapshot',new Blob([payload],{type:'application/json'}))});
+    startBtn.onclick=handleMicButton;stopBtn.onclick=stop;document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showScreen(b.dataset.screen)));document.querySelector('#voiceShortcut').onclick=()=>showScreen('voices');document.querySelectorAll('[data-voice]').forEach(b=>b.addEventListener('click',()=>{selectedVoice=b.dataset.voice;try{localStorage.setItem(VOICE_KEY,selectedVoice)}catch{}refreshVoiceUi();showScreen('live');if(live){stageSub.textContent='Your current call keeps its voice. The new choice applies next time.'}else{stageSub.textContent='Selected for your next call.'}}));clearContextBtn.onclick=clearServerContext;loginBtn.onclick=async()=>{loginBtn.disabled=true;try{const r=await fetch('/api/plugins/talk-desktop/codex/login/start',{method:'POST'}),x=await r.json();authEl.innerHTML='Open <a href="'+x.url+'" target="_blank" rel="noopener">Codex device sign-in</a> and enter this code: <b>'+x.code+'</b>';log('Device sign-in started. Complete it, then refresh this page.','s')}catch(e){authEl.textContent='Login start failed: '+e.message;loginBtn.disabled=false}};
+    document.body.dataset.screen='live';refreshVoiceUi();refreshContext();setStatus('Ready');loadConfig().then(checkHindsight);
+    async function checkAuth(){try{const r=await fetch('/api/plugins/talk-desktop/codex/status'),x=await r.json();if(x.login?.status==='pending'&&x.login.code){authEl.innerHTML='Open <a href="'+x.login.url+'" target="_blank" rel="noopener">Codex device sign-in</a> and enter this code: <b>'+x.login.code+'</b>';loginBtn.style.display='none'}else if(x.refreshRequired||x.codexOauth==='expired'||x.codexOauth==='missing'||x.configured===false){authEl.textContent='Codex login is needed before starting a live call.';loginBtn.style.display='inline-block'}else if(x.codexOauth==='ok'||x.configured){authEl.textContent='Codex subscription lane is ready.'}}catch{authEl.textContent='Could not check Codex sign-in.'}}
+    loadConfig().then(checkAuth);
+  </script>
+</body>
+</html>
