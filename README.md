@@ -1,40 +1,42 @@
 # Calluna
 
-A browser-based live voice client for Hermes Agent, with bounded server-side context between calls.
+> Ever wanted Hermes to have a voice, using the ChatGPT subscription you already have?
 
-## The problem
+Calluna gives a compatible Hermes Agent setup a one-tap browser voice client. A short recap carries the useful thread into your next call.
 
-Live voice sessions can lose useful context when a call ends or the browser is interrupted. Calluna carries a short recap from the previous call into the next one, so the conversation can pick up without pretending to be a new voice engine or a new AI model.
+<p align="center">
+  <img src="docs/images/calluna-live.png" width="320" alt="Calluna live voice screen" />
+  <img src="docs/images/calluna-voices.png" width="320" alt="Calluna voice selection screen" />
+</p>
 
 ## What it does
 
-- Connects a browser voice interface to the Hermes Talk integration for live voice.
-- Saves call turns and a compact recap in a local SQLite database on the Hermes host.
-- Attaches the previous call's recap to the next live session.
-- Keeps storage bounded (up to 8 calls and 120 turns per call) and provides a visible control to clear saved context.
-- Keeps the app shell available offline; API responses and conversation content are not cached by the service worker.
+- Tap once to start a live voice call with Hermes.
+- Uses Hermes Talk's ChatGPT subscription-backed GPT-Live integration. Calluna is the browser client and continuity layer, not a model or voice provider.
+- Keeps a bounded recap between calls; clear saved context whenever you want.
 
-Calluna is an early-stage integration, not a standalone voice provider. It relies on a correctly configured Hermes Agent environment and its compatible live-voice integration. Review the upstream notices before redistribution.
+## Setup
 
-## Privacy and deployment
+Requires Hermes Agent, the compatible Hermes Talk `talk-desktop` GPT-Live integration, and a ChatGPT subscription authorized through Hermes' Codex provider.
 
-- The server binds to `127.0.0.1` by default. Keep it local unless you have deliberately configured and secured a trusted deployment.
-- Set `VOICE_LIVE_PAGE_ORIGINS` to the exact origin serving the live page; context routes reject other origins.
-- `API_SERVER_KEY`, optional profile names, TLS files, local databases, transcripts, and other runtime state belong in the local environment only. Never commit them.
-- The SQLite database is created under `~/.calluna/` by default, with restrictive file and directory permissions where supported. Set `VOICE_CONTEXT_DB` to another local path if needed.
-- The app can store a selected voice in the user's browser storage. That is runtime preference state, not included in this repository. The service worker caches only the app shell, not API or transcript responses.
-- This prototype is not an internet-facing multi-user service. Do not expose it to an untrusted network without adding and testing appropriate authentication, transport security, and access controls.
+On the configured Hermes host:
 
-## Development checks
+```sh
+VOICE_LIVE_PAGE_ORIGINS=http://127.0.0.1:8766 python3 live_server.py
+```
 
-Run the context-route tests from this directory:
+Open `http://127.0.0.1:8766` on that host. The server binds to loopback by default. For remote browser access, use HTTPS and set `VOICE_LIVE_PAGE_ORIGINS` to the exact HTTPS origin.
+
+## Privacy
+
+Call recaps and turns stay in local SQLite on the Hermes host, capped at 8 calls and 120 turns per call; clear them from the Context tab. The service worker caches the app shell, not API or transcript responses. Keep credentials, TLS files, databases, and transcripts out of Git. This prototype is not an internet-facing multi-user service.
+
+## Development
 
 ```sh
 python3 -m unittest test_context_routes -v
 ```
 
-The tests use a temporary database and a local test origin.
+## Credits and license
 
-## Upstream attribution
-
-The bundled Hermes Talk integration includes material from TheSmokeDev/hermes-talk and related upstream work. Preserve `NOTICE.md` and `THIRD_PARTY_NOTICES.md` with redistributed copies. Calluna's original components are licensed under the MIT License; see [`LICENSE`](LICENSE).
+Calluna's original code is MIT-licensed. The bundled/adapted Hermes Talk and OpenClaw materials have separate notices; preserve [`NOTICE.md`](NOTICE.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) when redistributing.
