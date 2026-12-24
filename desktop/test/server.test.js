@@ -24,7 +24,7 @@ test('health is open; everything else needs the per-launch token', () => withSer
   const capabilities = await (await fetch(`${base}/v1/capabilities`, { headers: auth })).json();
   assert.equal(capabilities.confirmation, 'overlay-only');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'backend.json'))).token, backend.token);
-  assert.equal(fs.statSync(path.join(dataDir, 'backend.json')).mode & 0o077, 0);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dataDir, 'backend.json')).mode & 0o077, 0);
 }));
 
 test('browser origins and rebound hosts are refused', () => withServer(async ({ base, auth, backend }) => {
