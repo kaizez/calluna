@@ -1,29 +1,139 @@
-html,body{margin:0;height:100%;background:transparent;font:13px system-ui;color:#f4f7fb;overflow:hidden}
-main{box-sizing:border-box;height:100%;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid #ffffff2b;border-radius:14px;background:#101827f2}
-header{display:flex;align-items:center;gap:8px;-webkit-app-region:drag}
-header select,header button{-webkit-app-region:no-drag}
-.dot{width:9px;height:9px;border-radius:50%;background:#86efac}
-#status{flex:1;color:#b7c2d0;font-size:12px}
-select,input,button{font:inherit;color:#f4f7fb;background:#1f2a3d;border:1px solid #ffffff2b;border-radius:8px;padding:5px 8px}
-button{cursor:pointer}
-#hide,#updates{background:transparent;border:0;font-size:18px;padding:0 4px}
-#updates{-webkit-app-region:no-drag}
-#update{border:1px solid #93c5fd;border-radius:10px;padding:8px 10px}
-#update p{margin:0 0 8px}
-#update div{display:flex;flex-wrap:wrap;gap:8px}
-#feed{flex:1;min-height:0;overflow-y:auto;margin:0;padding:0;list-style:none}
-#feed li{padding:4px 0;border-bottom:1px solid #ffffff14;overflow-wrap:anywhere}
-#feed b{display:inline-block;margin-right:8px;color:#93c5fd;font-size:11px;text-transform:uppercase}
-#feed .blocked b{color:#fca5a5}
-#feed .completed b,#feed .verification b{color:#86efac}
-#prompt{border:1px solid #fbbf24;border-radius:10px;padding:8px 10px}
-#prompt p{margin:0 0 8px;overflow-wrap:anywhere}
-#prompt-preview{color:#b7c2d0;font-family:ui-monospace,monospace}
-#prompt div{display:flex;gap:8px}
-#approve{background:#166534}
-#ask{display:flex;gap:8px}
-#voice-status{margin:0;color:#b7c2d0;font-size:12px;overflow-wrap:anywhere}
-#mic[aria-pressed="true"]{border-color:#fca5a5}
-#mic:disabled{opacity:.5;cursor:default}
-#text{flex:1;min-width:0}
-[hidden]{display:none !important}
+/* Knot look adapted from Nūs Desktop companion/renderer/styles.css and
+   knot-look.css (MIT, Copyright (c) 2026 Pranav Desu). */
+:root {
+  --cobalt: #506CFF;
+  --accent: #90A5FF;
+  --marble: #F3F0E8;
+  --tx: rgba(255,255,255,.95);
+  --tx-2: rgba(255,255,255,.88);
+  --tx-mut: rgba(243,240,232,.48);
+  --hair: rgba(242,239,230,.13);
+  --font: -apple-system, system-ui, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: transparent;
+  font: 13px var(--font); color: var(--tx); -webkit-font-smoothing: antialiased; user-select: none;
+}
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid transparent; border-radius: 8px; background: transparent; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button:disabled { opacity: .4; cursor: default; }
+p { margin: 0; overflow-wrap: anywhere; }
+.spacer { flex: 1; }
+
+/* One material for every surface. */
+.glass {
+  background: linear-gradient(150deg, rgba(18,20,31,.96), rgba(8,10,18,.93));
+  border: 1px solid var(--hair); border-radius: 18px;
+  box-shadow: 0 18px 42px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.kicker { margin-bottom: 7px; color: var(--accent); font-size: 8.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.actions button { padding: 5px 12px; border-color: var(--hair); border-radius: 999px; background: rgba(255,255,255,.06); color: var(--tx-2); font-size: 11.5px; font-weight: 600; }
+.actions button:hover { background: rgba(255,255,255,.13); }
+.actions button.primary { border-color: transparent; background: var(--cobalt); color: #fff; }
+.actions button.primary:hover { background: #6478ff; }
+
+#strand-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
+
+/* The corner stack. Gaps never take the mouse. */
+#app { position: relative; z-index: 2; height: 100%; display: flex; padding: 14px 22px; pointer-events: none; }
+#stack { display: flex; flex-direction: column; gap: 10px; max-height: 100%; min-height: 0; }
+#app[data-corner$="r"] { justify-content: flex-end; }
+#app[data-corner^="b"] { align-items: flex-end; }
+#app[data-corner^="t"] { align-items: flex-start; }
+#app[data-corner^="t"] #stack { flex-direction: column-reverse; }
+#app[data-corner$="r"] #stack { align-items: flex-end; }
+#app[data-corner$="l"] #stack { align-items: flex-start; }
+#update, #panel, #knot-shell { pointer-events: auto; }
+
+.tile { width: min(440px, calc(100vw - 44px)); padding: 13px 15px; animation: tileIn 240ms cubic-bezier(.22,1,.36,1); }
+#panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+#panel.collapsed { display: none; }
+#update { border-left: 2px solid var(--accent); }
+
+#tile-response { display: flex; flex-direction: column; min-height: 0; border-left: 2px solid var(--cobalt); }
+#tile-response:has(#feed:empty) { display: none; }
+#feed { margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: min(46vh, calc(100vh - 320px)); user-select: text; }
+#feed li { padding: 4px 0; line-height: 1.45; overflow-wrap: anywhere; animation: fadeUp 180ms ease both; }
+#feed b { display: inline-block; margin-right: 8px; color: var(--accent); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+#feed .blocked b { color: #ff9d8f; }
+#feed .completed b, #feed .verification b { color: #7fd4b4; }
+#feed li.asked { width: fit-content; max-width: 80%; margin: 4px 0 6px auto; padding: 8px 13px; border-radius: 10px 10px 3px 10px; background: var(--cobalt); font-size: 14px; }
+
+#voice-status { margin-bottom: 8px; color: var(--tx-mut); font-size: 12px; }
+#ask { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--hair); border-radius: 11px; background: rgba(243,240,232,.035); }
+#ask:focus-within { border-color: rgba(80,108,255,.55); box-shadow: 0 0 0 3px rgba(80,108,255,.16); }
+#ask input, #quick-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; user-select: text; }
+#ask input { font-size: 14px; }
+#send { width: 32px; height: 32px; background: var(--accent); color: #111425; }
+#stop { padding: 6px 14px; background: rgba(217,75,67,.16); color: #ffb3ac; border-color: rgba(217,75,67,.42); }
+
+/* The Knot and its bloom. */
+#toolbar { display: flex; width: min(520px, calc(100vw - 44px)); min-height: 78px; pointer-events: none; }
+#app[data-corner$="r"] #toolbar { justify-content: flex-end; }
+#knot-shell { position: relative; width: 76px; height: 76px; flex: 0 0 76px; }
+#orb { position: absolute; z-index: 5; inset: 2px; width: 72px; height: 72px; padding: 0; border-radius: 50%; --knot-accent: #d6dbea; transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease; }
+#orb:hover { transform: translateY(-2px) scale(1.035); box-shadow: 0 0 26px rgba(80,108,255,.2); }
+#orb:active { transform: scale(.96); }
+#orb[data-state="listening"] { box-shadow: 0 0 26px rgba(214,219,234,.22); }
+#orb[data-state="thinking"] { --knot-accent: #8c96ff; box-shadow: 0 0 28px rgba(140,150,255,.26); }
+#knot-canvas { position: absolute; inset: -22px; width: calc(100% + 44px); height: calc(100% + 44px); pointer-events: none; }
+.knot-fallback { position: absolute; inset: 7px; width: 58px; height: 58px; fill: none; stroke: var(--marble); stroke-width: 5; stroke-linecap: round; }
+#orb.k3d .knot-fallback { display: none; }
+
+#knot-bloom {
+  position: absolute; z-index: 4; left: 88px; bottom: 1px; width: min(424px, calc(100vw - 124px)); padding: 9px 12px 9px 16px;
+  opacity: 0; pointer-events: none; transform: translateX(-18px) scaleX(.84); transform-origin: left center;
+  transition: opacity 180ms ease, transform 240ms cubic-bezier(.2,.8,.2,1);
+}
+#app[data-corner$="r"] #knot-bloom { left: auto; right: 88px; transform: translateX(18px) scaleX(.84); transform-origin: right center; }
+#app[data-corner^="t"] #knot-bloom { bottom: auto; top: 1px; }
+/* The bridge keeps hover while the pointer crosses from the Knot to the capsule. */
+#knot-bloom::after { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 16px; }
+#app[data-corner$="r"] #knot-bloom::after { right: auto; left: 100%; }
+#knot-shell:hover #knot-bloom, #knot-shell:focus-within #knot-bloom,
+#toolbar.open #knot-bloom, #toolbar[data-knot-state="listening"] #knot-bloom, #toolbar[data-knot-state="thinking"] #knot-bloom,
+#app[data-corner$="r"] #knot-shell:hover #knot-bloom, #app[data-corner$="r"] #knot-shell:focus-within #knot-bloom,
+#app[data-corner$="r"] #toolbar.open #knot-bloom, #app[data-corner$="r"] #toolbar[data-knot-state="listening"] #knot-bloom, #app[data-corner$="r"] #toolbar[data-knot-state="thinking"] #knot-bloom {
+  opacity: 1; transform: none; pointer-events: auto;
+}
+/* Must beat the corner-specific hover rules above. */
+#app #toolbar.quick-open #knot-bloom, #app #toolbar.guiding #knot-bloom { opacity: 0 !important; pointer-events: none !important; }
+.bloom-row { display: flex; align-items: center; gap: 5px; min-height: 25px; }
+.bloom-row + .bloom-row { margin-top: 5px; }
+#knot-title { color: var(--marble); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+#status { flex: 1; min-width: 0; overflow: hidden; color: var(--tx-mut); font-size: 9.5px; white-space: nowrap; text-overflow: ellipsis; }
+#capture-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px; border: 1px solid rgba(217,75,67,.42); border-radius: 7px; background: rgba(35,17,17,.8); color: #ffd9d5; font-size: 9px; font-variant-numeric: tabular-nums; }
+.capture-dot { width: 6px; height: 6px; border-radius: 50%; background: #ff655b; animation: blink 1.2s ease-in-out infinite; }
+#mode { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--hair); border-radius: 9px; }
+#mode button { padding: 2px 8px; border-radius: 6px; color: var(--tx-mut); font-size: 11px; font-weight: 600; }
+#mode button[aria-pressed="true"] { background: rgba(80,108,255,.28); color: #fff; }
+.icon { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; font-size: 15px; }
+.icon:hover:not(:disabled) { background: rgba(255,255,255,.1); }
+.icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#mic[aria-pressed="true"] { background: rgba(217,75,67,.16); color: #ff766c; }
+#corner-pick { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; width: 24px; height: 24px; padding: 3px; border: 1px solid var(--hair); border-radius: 6px; }
+#corner-pick button { padding: 0; border: 0; border-radius: 2px; background: rgba(255,255,255,.18); }
+#corner-pick button.on { background: var(--accent); }
+
+/* Floating pieces near the Knot or the thread tip. */
+#prompt { position: fixed; z-index: 6; width: 290px; padding: 11px 14px 11px; line-height: 1.42; animation: fadeUp 200ms ease both; }
+#prompt-preview { margin-top: 6px; color: var(--tx-mut); font-family: ui-monospace, monospace; font-size: 11.5px; }
+#quick-ask { position: fixed; z-index: 6; display: flex; align-items: center; gap: 4px; width: min(380px, 62vw); padding: 5px 5px 5px 14px; border-radius: 999px; animation: fadeUp 160ms ease both; }
+#quick-input { font-size: 14px; line-height: 26px; }
+#quick-more { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.06); }
+
+#tour { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0,0,0,.34); }
+#tour section { width: min(430px, 92vw); padding: 20px 22px 16px; }
+#tour h1 { margin: 0 0 8px; font-size: 17px; }
+#tour p { color: var(--tx-2); font-size: 14px; line-height: 1.55; }
+
+@keyframes tileIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

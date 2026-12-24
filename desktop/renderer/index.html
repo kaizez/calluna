@@ -7,38 +7,107 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="overlay" aria-label="Calluna Companion">
-    <header>
-      <span class="dot"></span><strong>Calluna</strong><span id="status">Starting</span>
-      <select id="mode" aria-label="Highest assistance level">
-        <option value="Teach">Teach</option><option value="Hint">Hint</option><option value="Auto">Auto</option>
-      </select>
-      <button id="updates" type="button" aria-label="Check for updates" title="Check for updates">⟳</button>
-      <button id="hide" type="button" aria-label="Hide overlay">×</button>
-    </header>
-    <section id="update" aria-live="polite" hidden>
-      <p id="update-text"></p>
-      <div>
-        <button id="update-check" type="button">Check</button>
-        <button id="update-download" type="button">Download</button>
-        <button id="update-restart" type="button">Restart to update</button>
-        <button id="update-later" type="button">Later</button>
+  <canvas id="strand-layer" aria-hidden="true"></canvas>
+
+  <!-- The confirmation gate: a bubble by the thread tip or the Knot, never on the target. -->
+  <section id="prompt" class="glass" role="alertdialog" aria-labelledby="prompt-text" hidden>
+    <div class="kicker">Your turn</div>
+    <p id="prompt-text"></p>
+    <p id="prompt-preview" hidden></p>
+    <div class="actions">
+      <button id="approve" class="primary" type="button">Approve</button>
+      <button id="decline" type="button">Cancel</button>
+    </div>
+  </section>
+
+  <form id="quick-ask" class="glass" aria-label="Ask Calluna" hidden>
+    <input id="quick-input" type="text" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="What do you need help with?" aria-label="Quick ask">
+    <button id="quick-more" type="button" title="Open the full sheet" aria-label="Open the full sheet">&#8943;</button>
+  </form>
+
+  <div id="app" data-corner="br">
+    <div id="stack">
+      <section id="update" class="glass tile" aria-live="polite" hidden>
+        <div class="kicker">Updates</div>
+        <p id="update-text"></p>
+        <div class="actions">
+          <button id="update-check" type="button">Check</button>
+          <button id="update-download" class="primary" type="button">Download</button>
+          <button id="update-restart" class="primary" type="button">Restart to update</button>
+          <button id="update-later" type="button">Later</button>
+        </div>
+      </section>
+
+      <div id="panel" class="collapsed">
+        <div id="tile-response" class="glass tile">
+          <ol id="feed" aria-live="polite"></ol>
+        </div>
+        <div class="glass tile">
+          <p id="voice-status" aria-live="polite" hidden></p>
+          <form id="ask">
+            <input id="text" type="text" maxlength="4000" autocomplete="off" spellcheck="false" placeholder='Try: open notepad then type "hello"' aria-label="Ask Calluna">
+            <button id="send" type="submit" title="Go" aria-label="Go">&#9654;</button>
+            <button id="stop" type="button" hidden>Stop</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="toolbar">
+        <div id="knot-shell">
+          <div id="knot-bloom" class="glass" aria-label="Calluna controls">
+            <div class="bloom-row">
+              <strong id="knot-title">Calluna idle</strong>
+              <span id="status">Starting</span>
+              <span id="capture-chip" hidden><span class="capture-dot"></span><span id="capture-clock">00:00</span></span>
+            </div>
+            <div class="bloom-row">
+              <div id="mode" role="group" aria-label="Highest assistance level">
+                <button type="button" data-mode="Teach" aria-pressed="true">Teach</button>
+                <button type="button" data-mode="Hint" aria-pressed="false">Hint</button>
+                <button type="button" data-mode="Auto" aria-pressed="false">Auto</button>
+              </div>
+              <span class="spacer"></span>
+              <button id="mic" class="icon" type="button" aria-label="Speak a command" title="Voice input is not available on this system." aria-pressed="false" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              </button>
+              <button id="updates" class="icon" type="button" aria-label="Check for updates" title="Check for updates">&#10227;</button>
+              <button id="help" class="icon" type="button" aria-label="Open tutorial" title="Help">?</button>
+              <span id="corner-pick" role="group" aria-label="Knot corner">
+                <button type="button" data-corner="tl" aria-label="Top left"></button>
+                <button type="button" data-corner="tr" aria-label="Top right"></button>
+                <button type="button" data-corner="bl" aria-label="Bottom left"></button>
+                <button type="button" data-corner="br" aria-label="Bottom right"></button>
+              </span>
+              <button id="hide" class="icon" type="button" aria-label="Hide overlay" title="Hide">&#215;</button>
+            </div>
+          </div>
+
+          <button id="orb" type="button" title="Ask Calluna" aria-label="Ask Calluna" aria-expanded="false">
+            <canvas id="knot-canvas" aria-hidden="true"></canvas>
+            <svg class="knot-fallback" viewBox="0 0 88 88" aria-hidden="true">
+              <path d="M17 47C13 29 28 15 45 17C63 19 72 37 64 52C57 66 38 70 26 60C15 51 16 35 26 27C37 18 54 23 59 36C64 48 54 60 42 60"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tour" hidden>
+    <section class="glass" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <div class="kicker" id="tour-step"></div>
+      <h1 id="tour-title"></h1>
+      <p id="tour-body"></p>
+      <div class="actions">
+        <button id="tour-skip" type="button">Close</button>
+        <span class="spacer"></span>
+        <button id="tour-next" class="primary" type="button">Next</button>
       </div>
     </section>
-    <ol id="feed" aria-live="polite"></ol>
-    <section id="prompt" hidden>
-      <p id="prompt-text"></p>
-      <p id="prompt-preview" hidden></p>
-      <div><button id="approve" type="button">Approve</button><button id="decline" type="button">Cancel</button></div>
-    </section>
-    <p id="voice-status" aria-live="polite" hidden></p>
-    <form id="ask">
-      <input id="text" type="text" maxlength="4000" autocomplete="off" placeholder='Try: open notepad then type "hello"' aria-label="Ask Calluna">
-      <button id="mic" type="button" aria-label="Speak a command" title="Voice input is not available on this system." aria-pressed="false" disabled>Mic</button>
-      <button id="send" type="submit">Go</button>
-      <button id="stop" type="button" hidden>Stop</button>
-    </form>
-  </main>
+  </div>
+
+  <script src="knot3d.js"></script>
+  <script src="strand.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

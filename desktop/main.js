@@ -13,11 +13,12 @@ const { MODES } = require('./backend/protocol');
 const { createUpdater, disabledReason } = require('./updater');
 
 const IPC_CHANNELS = Object.freeze(['overlay:get-state', 'overlay:set-visible', 'screen:list']);
-const BACKEND_CHANNELS = Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'mode:set', 'backend:get-info']);
+const POINTER_CHANNELS = Object.freeze(['overlay:set-interactive']);
+const BACKEND_CHANNELS =Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'mode:set', 'backend:get-info']);
 const VOICE_CHANNELS = Object.freeze(['voice:get-state', 'voice:listen', 'voice:cancel']);
 const UPDATE_CHANNELS =Object.freeze(['update:get-state', 'update:check', 'update:download', 'update:later', 'update:restart']);
 const MAX_CAPTURE_SOURCES = 16;
-const OVERLAY_SIZE = Object.freeze({ width: 420, height: 440 });
+const CURSOR_POLL_MS = 80;
 
 function createOverlayState() {
   return { visible: true, alwaysOnTop: true, tray: true, sidecar: { available: false } };
@@ -88,19 +89,44 @@ function createDesktopRuntime(electron, options = {}) {
   let backend = options.backend || null;
   let updater = options.updater || null;
 
-  function sendState() {
-    if (window && !window.isDestroyed()) window.webContents.send('overlay:state', { ...state });
+  let cursorTimer = null;
+  let lastCursor = '';
+
+  function send(channel, payload) {
+    if (window && !window.isDestroyed()) window.webContents.send(channel, payload);
   }
+  const overlayBounds = () => (window && !window.isDestroyed() && window.getBounds ? window.getBounds() : null);
+  // The overlay covers the work area, so it is click-through except over its own
+  // surfaces. forward keeps mouse moves reaching the renderer while it is.
+  function setInteractive(interactive) {
+    if (window && !window.isDestroyed()) window.setIgnoreMouseEvents?.(!interactive, { forward: true });
+    return interactive;
+  }
+  // Windows does not forward moves reliably, so the cursor is also polled.
+  function watchCursor(on) {
+    clearInterval(cursorTimer);
+    cursorTimer = null;
+    lastCursor = '';
+    if (!on || typeof screen.getCursorScreenPoint !== 'function') return;
+    cursorTimer = setInterval(() => {
+      const own = overlayBounds();
+      if (!own) return;
+      const point = screen.getCursorScreenPoint();
+      const next = { x: point.x - own.x, y: point.y - own.y };
+      const key = `${next.x},${next.y}`;
+      if (key === lastCursor) return;
+      lastCursor = key;
+      send('overlay:cursor', next);
+    }, CURSOR_POLL_MS);
+    cursorTimer.unref?.();
+  }
+  function sendState() { send('overlay:state', { ...state }); }
   function createWindow() {
     const area = screen.getPrimaryDisplay().workArea;
-    window = new BrowserWindow({
-      ...overlayWindowOptions(preload, {
-        width: Math.min(OVERLAY_SIZE.width, area.width), height: Math.min(OVERLAY_SIZE.height, area.height),
-        x: area.x + area.width - OVERLAY_SIZE.width - 20, y: area.y + 24,
-      }),
-      movable: true,
-    });
+    window = new BrowserWindow(overlayWindowOptions(preload, { x: area.x, y: area.y, width: area.width, height: area.height }));
     window.setAlwaysOnTop(true);
+    // Click-through from the first frame: a renderer that fails cannot block the screen.
+    setInteractive(false);
     if (window.webContents.on) lockNavigation(window);
     window.loadFile(page);
     window.on('closed', () => { window = null; });
@@ -111,7 +137,8 @@ function createDesktopRuntime(electron, options = {}) {
     // The microphone is never left open behind a hidden overlay.
     if (!state.visible) backend?.voice?.cancel();
     if (!window) createWindow();
-    if (state.visible) window.showInactive(); else window.hide();
+    if (state.visible) window.showInactive(); else { setInteractive(false); window.hide(); }
+    watchCursor(state.visible);
     sendState();
     return { visible: state.visible };
   }
@@ -121,7 +148,7 @@ function createDesktopRuntime(electron, options = {}) {
     if (!rect) return;
     const dip = screen.screenToDipRect ? screen.screenToDipRect(null, { x: rect.x, y: rect.y, width: rect.w, height: rect.h }) : { x: rect.x, y: rect.y, width: rect.w, height: rect.h };
     const display = screen.getDisplayMatching(dip);
-    clearHighlight();
+    destroyGuide();
     const guide = new BrowserWindow({
       ...display.bounds, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false,
       webPreferences: { preload: path.join(__dirname, 'highlight-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -136,15 +163,18 @@ function createDesktopRuntime(electron, options = {}) {
       guide.showInactive();
     });
     guide.loadFile(path.join(__dirname, 'renderer', 'highlight.html'));
-    // The panel must not sit on top of the control the user is asked to click.
-    if (window && !window.isDestroyed()) {
-      const own = window.getBounds();
-      if (intersects(own, dip)) window.setPosition(display.workArea.x + 20, own.y);
-    }
+    // The Knot's thread runs to the control when it is on the overlay's display.
+    const own = overlayBounds();
+    if (own && intersects(own, dip)) send('guide:target', { x: dip.x - own.x, y: dip.y - own.y, w: dip.width, h: dip.height });
+    else send('guide:clear');
   }
-  function clearHighlight() {
+  function destroyGuide() {
     if (highlightWindow && !highlightWindow.isDestroyed()) highlightWindow.destroy();
     highlightWindow = null;
+  }
+  function clearHighlight() {
+    destroyGuide();
+    send('guide:clear');
   }
 
   function trayMenu() {
@@ -209,7 +239,8 @@ function createDesktopRuntime(electron, options = {}) {
     });
     handle('overlay:get-state', () => ({ ...state }));
     handle('overlay:set-visible', (value) => setVisible(value));
-    handle('screen:list', (request) => listScreens(request));
+    handle('overlay:set-interactive', (value) => setInteractive(value === true));
+    handle('screen:list',(request) => listScreens(request));
     handle('task:submit', (text) => {
       if (!backend) return { ok: false, message: 'The backend is not running.' };
       try {
@@ -269,18 +300,20 @@ function createDesktopRuntime(electron, options = {}) {
     worker.start();
     state.sidecar = { available: Boolean(worker.status().available) };
     createWindow();
+    // Follow the work area when the taskbar, resolution or scaling changes.
+    screen.on?.('display-metrics-changed', () => { if (window && !window.isDestroyed()) window.setBounds(screen.getPrimaryDisplay().workArea); });
     createUpdates();
     createTray();
     registerIpc();
     await startBackend();
     setVisible(true);
     updater.start();
-    globalShortcut?.register('CommandOrControl+Shift+Space', () => { setVisible(true); window.focus?.(); });
+    globalShortcut?.register('CommandOrControl+Shift+Space', () => { setVisible(true); window.focus?.(); send('quick:open'); });
     app.on('window-all-closed', (event) => event?.preventDefault?.());
-    app.on('before-quit', () => { updater.stop(); globalShortcut?.unregisterAll(); clearHighlight(); backend?.stop(); worker.stop(); if (tray) tray.destroy(); });
+    app.on('before-quit', () => { updater.stop(); watchCursor(false); globalShortcut?.unregisterAll(); clearHighlight(); backend?.stop(); worker.stop(); if (tray) tray.destroy(); });
     return { state: { ...state }, window, tray, backend };
   }
   return { start, setVisible, listScreens, registerIpc, highlight, clearHighlight, state, worker, get backend() { return backend; }, get updater() { return updater; }, get window() { return window; }, get tray() { return tray; } };
 }
 
-module.exports = { IPC_CHANNELS, BACKEND_CHANNELS, VOICE_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, trustedSender, createDesktopRuntime };
+module.exports = { IPC_CHANNELS, POINTER_CHANNELS, BACKEND_CHANNELS, VOICE_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, trustedSender, createDesktopRuntime };
