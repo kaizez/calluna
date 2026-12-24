@@ -2,7 +2,7 @@
 
 // Bounded renderer bridge: expose only typed, low-volume overlay operations.
 const { contextBridge, ipcRenderer } = require('electron');
-const ALLOWED_EVENTS = new Set(['overlay:state', 'task:event', 'update:state']);
+const ALLOWED_EVENTS = new Set(['overlay:state', 'task:event', 'voice:state', 'update:state']);
 
 contextBridge.exposeInMainWorld('calluna', {
   getState: () => ipcRenderer.invoke('overlay:get-state'),
@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('calluna', {
   cancel: (taskId) => ipcRenderer.invoke('task:cancel', String(taskId)),
   setMode: (mode) => ipcRenderer.invoke('mode:set', String(mode)),
   getBackendInfo: () => ipcRenderer.invoke('backend:get-info'),
+  voice: Object.freeze({
+    getState: () => ipcRenderer.invoke('voice:get-state'),
+    listen: () => ipcRenderer.invoke('voice:listen'),
+    cancel: () => ipcRenderer.invoke('voice:cancel'),
+  }),
   update: Object.freeze({
     getState: () => ipcRenderer.invoke('update:get-state'),
     check: () => ipcRenderer.invoke('update:check'),

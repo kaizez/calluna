@@ -86,6 +86,7 @@ function createServer({ tasks, pipeline, store, executor, memory, providers = []
       if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'unsupported_media_type', 'send application/json');
       const body = await readJson(req);
       const task = pipeline.submit({ ...body, source: 'api' });
+      if (task.status === 'escalated') return send(res, 400, { status: 'escalated', correlationId: task.correlationId, error: { code: task.code, message: task.message } });
       return send(res, 202, task);
     }
     const match = pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})(\/events|\/cancel)?$/);

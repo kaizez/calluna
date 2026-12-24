@@ -35,6 +35,11 @@ Calculator and control names are for English Windows.
 - A multi-step workflow in the app you actually care about (for example
   Jellyfin), judged by what is on screen, not by the feed.
 - Kill the sidecar `powershell.exe` in Task Manager; the status should recover.
+- Voice (`worker/speech.ps1` has never been run): press **Mic**, say "open
+  notepad", and check Notepad opens. Say a goal ("open my latest invoice"): it
+  must report that it needs planning. Stay silent, press **Stop mic** mid-way,
+  and hide the overlay while listening: no `powershell.exe` for speech may remain.
+  Repeat with microphone access for desktop apps switched off.
 
 ## Rollback
 

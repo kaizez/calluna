@@ -23,18 +23,28 @@ only) is configured but **not live**: see [docs/RELEASE.md](docs/RELEASE.md).
 
 `open notepad` · `focus notepad` · `go to example.com` · `click "Save" in Notepad`
 · `type "hello" into "Text editor"` · `list controls`, joined with `then` (up to 5
-steps). Anything else is refused, not guessed.
+steps). Anything else, including goals such as "open my latest invoice", is
+reported as needing planning and nothing runs; there is no planner yet. Quote an
+app name that reads like a sentence: `open "Dungeons and Dragons"`.
+
+## Voice (Windows, not yet run on Windows)
+
+**Mic** records one utterance with the built-in Windows recognizer
+(`System.Speech`, on device) and submits the text like typed input. Low-confidence
+results are dropped. It does not listen in the background, will not open the
+microphone while a task is running, and cannot approve prompts. As with typing,
+launch, focus and navigate run without a prompt, so a misheard name can act.
 
 ## Layout
 
     app.js, main.js     Electron entry, overlay, highlight ring, tray, IPC
     backend/            protocol, planner, pipeline, tasks, store, server, memory
     updater/            update state and policy, GitHub feed config
-    worker/             probe.js (framing) and probe.ps1 (Windows actions)
+    worker/             probe.js/.ps1 (Windows actions), speech.js/.ps1 (voice)
     renderer/           overlay and highlight pages
 
-Typed input, the HTTP API and future voice providers (`backend/providers.js`,
-interfaces only) all go through `backend/pipeline.js`.
+Typed input, the HTTP API and voice all go through `backend/pipeline.js`. In
+`backend/providers.js`, local Whisper and GPT voice remain interfaces only.
 
 ## Safety rules
 

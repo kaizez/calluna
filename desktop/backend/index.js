@@ -10,22 +10,24 @@ const { createTaskEngine } = require('./tasks');
 const { createPipeline } = require('./pipeline');
 const { createMemory } = require('./memory');
 const { createVoiceProviders } = require('./providers');
+const { createVoice } = require('./voice');
 const { createServer } = require('./server');
 
-function createBackend({ worker, dataDir = null, openExternal, highlight, clearHighlight, beforeAct, env = process.env, timing, port }) {
+function createBackend({ worker, dataDir = null, openExternal, highlight, clearHighlight, beforeAct, env = process.env, timing, port, voiceTransports }) {
   const store = createStore({ file: dataDir ? path.join(dataDir, 'hot-context.json') : null });
   const executor = createExecutor({ worker, openExternal, highlight, clearHighlight, beforeAct });
   const memory = createMemory({ url: env.CALLUNA_HINDSIGHT_URL, bank: env.CALLUNA_HINDSIGHT_BANK, apiKey: env.CALLUNA_HINDSIGHT_API_KEY });
   const tasks = createTaskEngine({ store, executor, memory, timing });
   const pipeline = createPipeline(tasks);
-  const providers = createVoiceProviders(pipeline);
+  const providers = createVoiceProviders(pipeline, voiceTransports);
+  const voice = createVoice({ providers, isBusy: () => Boolean(tasks.activeTaskId()) });
   const server = createServer({ tasks, pipeline, store, executor, memory, providers, port: port ?? (Number(env.CALLUNA_PORT) || 0) });
   // Local clients find the port and per-launch token here.
   const discovery = dataDir ? path.join(dataDir, 'backend.json') : null;
   let listeningPort = null;
 
   return {
-    store, tasks, pipeline, executor, memory, providers, token: server.token,
+    store, tasks, pipeline, executor, memory, providers, voice, token: server.token,
     get port() { return listeningPort; },
     async start() {
       listeningPort = await server.listen();
@@ -37,6 +39,7 @@ function createBackend({ worker, dataDir = null, openExternal, highlight, clearH
       return listeningPort;
     },
     async stop() {
+      voice.cancel();
       const active = tasks.activeTaskId();
       if (active) tasks.cancel(active);
       if (discovery) { try { fs.rmSync(discovery, { force: true }); } catch (_) {} }

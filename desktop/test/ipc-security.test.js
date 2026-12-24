@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { pathToFileURL } = require('node:url');
-const { createDesktopRuntime, IPC_CHANNELS, BACKEND_CHANNELS, UPDATE_CHANNELS } = require('../main');
+const { createDesktopRuntime, IPC_CHANNELS, BACKEND_CHANNELS, VOICE_CHANNELS, UPDATE_CHANNELS } = require('../main');
 const { mockWorker } = require('./helpers/mock');
 
 const page = path.join(__dirname, '..', 'renderer', 'index.html');
@@ -37,7 +37,7 @@ test('every IPC handler rejects anything but the overlay main frame', async () =
   const runtime = createDesktopRuntime(electron, { worker: mockWorker(), page });
   await runtime.start();
   try {
-    assert.deepEqual([...electron.handlers.keys()].sort(), [...IPC_CHANNELS, ...BACKEND_CHANNELS, ...UPDATE_CHANNELS].sort());
+    assert.deepEqual([...electron.handlers.keys()].sort(), [...IPC_CHANNELS, ...BACKEND_CHANNELS, ...VOICE_CHANNELS, ...UPDATE_CHANNELS].sort());
     const contents = runtime.window.webContents;
     const forged = [
       { sender: {}, senderFrame: contents.mainFrame },

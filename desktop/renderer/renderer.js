@@ -35,6 +35,18 @@ function setBusy(taskId) {
   $('send').hidden = Boolean(taskId);
 }
 
+let listening = false;
+function renderVoice(voice) {
+  if (!voice) return;
+  listening = voice.status === 'starting' || voice.status === 'listening';
+  $('mic').disabled = !voice.available;
+  $('mic').title = voice.available ? 'Speak a command' : voice.message;
+  $('mic').textContent = listening ? 'Stop mic' : 'Mic';
+  $('mic').setAttribute('aria-pressed', String(listening));
+  $('voice-status').hidden = !voice.available || !voice.message;
+  $('voice-status').textContent = voice.message;
+}
+
 function onTaskEvent(event) {
   row(event.event, `${LABELS[event.event] || event.event} · ${event.mode}`, event.message);
   if (event.data.controls) row('finding', 'Controls', event.data.controls.map((c) => c.name).join(', '));
@@ -92,9 +104,13 @@ $('ask').addEventListener('submit', async (submitEvent) => {
   const text = $('text').value.trim();
   if (!text || activeTask) return;
   const reply = await window.calluna.submit(text);
-  if (!reply.ok) { row('blocked', 'Blocked', reply.message); return; }
+  if (!reply.ok) { row('blocked', reply.escalated ? 'Needs planning' : 'Blocked', reply.message); return; }
   $('text').value = '';
 });
+// Events may arrive before this reply, so the reply to listen is not rendered.
+window.calluna?.voice.getState().then(renderVoice).catch(() => {});
+window.calluna?.on('voice:state', renderVoice);
+$('mic').addEventListener('click', () => { if (listening) window.calluna.voice.cancel(); else window.calluna.voice.listen(); });
 $('approve').addEventListener('click', () => answer(true));
 $('decline').addEventListener('click', () => {
   // A click-only prompt has nothing to decline, so Cancel stops the task.

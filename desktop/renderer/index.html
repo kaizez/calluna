@@ -31,8 +31,10 @@
       <p id="prompt-preview" hidden></p>
       <div><button id="approve" type="button">Approve</button><button id="decline" type="button">Cancel</button></div>
     </section>
+    <p id="voice-status" aria-live="polite" hidden></p>
     <form id="ask">
       <input id="text" type="text" maxlength="4000" autocomplete="off" placeholder='Try: open notepad then type "hello"' aria-label="Ask Calluna">
+      <button id="mic" type="button" aria-label="Speak a command" title="Voice input is not available on this system." aria-pressed="false" disabled>Mic</button>
       <button id="send" type="submit">Go</button>
       <button id="stop" type="button" hidden>Stop</button>
     </form>

@@ -7,13 +7,15 @@
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { createWorker } = require('./worker/probe');
+const { createSpeechTransport } = require('./worker/speech');
 const { createBackend } = require('./backend');
 const { MODES } = require('./backend/protocol');
 const { createUpdater, disabledReason } = require('./updater');
 
 const IPC_CHANNELS = Object.freeze(['overlay:get-state', 'overlay:set-visible', 'screen:list']);
 const BACKEND_CHANNELS = Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'mode:set', 'backend:get-info']);
-const UPDATE_CHANNELS = Object.freeze(['update:get-state', 'update:check', 'update:download', 'update:later', 'update:restart']);
+const VOICE_CHANNELS = Object.freeze(['voice:get-state', 'voice:listen', 'voice:cancel']);
+const UPDATE_CHANNELS =Object.freeze(['update:get-state', 'update:check', 'update:download', 'update:later', 'update:restart']);
 const MAX_CAPTURE_SOURCES = 16;
 const OVERLAY_SIZE = Object.freeze({ width: 420, height: 440 });
 
@@ -106,6 +108,8 @@ function createDesktopRuntime(electron, options = {}) {
   }
   function setVisible(visible) {
     state.visible = Boolean(visible);
+    // The microphone is never left open behind a hidden overlay.
+    if (!state.visible) backend?.voice?.cancel();
     if (!window) createWindow();
     if (state.visible) window.showInactive(); else window.hide();
     sendState();
@@ -155,7 +159,7 @@ function createDesktopRuntime(electron, options = {}) {
     return Menu.buildFromTemplate([
       { label: 'Show Calluna overlay', click: () => setVisible(true) },
       { label: 'Hide Calluna overlay', click: () => setVisible(false) },
-      { label: 'Stop current task', click: () => { const id = backend?.tasks.activeTaskId(); if (id) backend.tasks.cancel(id); } },
+      { label: 'Stop current task', click: () => { backend?.voice?.cancel(); const id = backend?.tasks.activeTaskId(); if (id) backend.tasks.cancel(id); } },
       ...items,
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
@@ -208,11 +212,18 @@ function createDesktopRuntime(electron, options = {}) {
     handle('screen:list', (request) => listScreens(request));
     handle('task:submit', (text) => {
       if (!backend) return { ok: false, message: 'The backend is not running.' };
-      try { return { ok: true, ...backend.pipeline.submit({ source: 'typed', text: String(text ?? '') }) }; }
+      try {
+        const reply = backend.pipeline.submit({ source: 'typed', text: String(text ?? '') });
+        return reply.status === 'escalated' ? { ok: false, escalated: true, message: reply.message } : { ok: true, ...reply };
+      }
       catch (error) { return { ok: false, message: error.name === 'ProtocolError' ? error.message : 'That request failed.' }; }
     });
     handle('task:confirm', (value) => Boolean(backend?.tasks.confirm(String(value?.taskId), String(value?.confirmationId), value?.approve === true)));
     handle('task:cancel', (taskId) => Boolean(backend?.tasks.cancel(String(taskId))));
+    // No renderer values are read. listen returns at once; progress arrives as voice:state.
+    handle('voice:get-state', () => backend?.voice.state() ?? null);
+    handle('voice:listen', () => { backend?.voice.listen().catch(() => {}); return backend?.voice.state() ?? null; });
+    handle('voice:cancel', () => Boolean(backend?.voice.cancel()));
     handle('mode:set', (mode) => (backend && MODES.includes(mode) ? backend.store.setModeCeiling(mode) : null));
     handle('backend:get-info', () => ({ running: Boolean(backend), mode: backend?.store.modeCeiling || 'Teach' }));
     // No renderer values are read: each is a fixed action returning public state.
@@ -240,9 +251,11 @@ function createDesktopRuntime(electron, options = {}) {
           openExternal: (url) => shell.openExternal(url),
           highlight, clearHighlight,
           beforeAct: () => window?.blur?.(),
+          voiceTransports: { windowsSpeech: createSpeechTransport({ resourcesPath: options.resourcesPath, platform: options.platform }) },
         });
       }
       backend.tasks.subscribe(forwardEvent);
+      backend.voice.subscribe((voiceState) => { if (window && !window.isDestroyed()) window.webContents.send('voice:state', voiceState); });
       await backend.start();
     } catch (error) {
       console.error('[calluna-desktop] backend failed to start:', error.message);
@@ -270,4 +283,4 @@ function createDesktopRuntime(electron, options = {}) {
   return { start, setVisible, listScreens, registerIpc, highlight, clearHighlight, state, worker, get backend() { return backend; }, get updater() { return updater; }, get window() { return window; }, get tray() { return tray; } };
 }
 
-module.exports = { IPC_CHANNELS, BACKEND_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, trustedSender, createDesktopRuntime };
+module.exports = { IPC_CHANNELS, BACKEND_CHANNELS, VOICE_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, trustedSender, createDesktopRuntime };

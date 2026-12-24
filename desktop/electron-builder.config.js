@@ -12,10 +12,10 @@ module.exports = {
   directories: { output: 'dist', buildResources: 'build' },
   files: [
     'app.js', 'main.js', 'preload.js', 'highlight-preload.js', 'package.json', 'NOTICE', 'LICENSE-NUS',
-    'backend/**/*', 'updater/**/*', 'worker/probe.js', 'renderer/**/*', 'assets/**/*',
+    'backend/**/*', 'updater/**/*', 'worker/probe.js', 'worker/speech.js', 'renderer/**/*', 'assets/**/*',
   ],
   // PowerShell cannot read a -File script from inside app.asar.
-  extraResources: [{ from: 'worker/probe.ps1', to: 'win/probe.ps1' }],
+  extraResources: [{ from: 'worker/probe.ps1', to: 'win/probe.ps1' }, { from: 'worker/speech.ps1', to: 'win/speech.ps1' }],
   win: {
     icon: 'build/icon.ico',
     target: [{ target: 'nsis', arch: ['x64'] }, { target: 'portable', arch: ['x64'] }],
