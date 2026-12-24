@@ -25,8 +25,7 @@ const quickAsk = $('quick-ask');
 const quickInput = $('quick-input');
 const prompt = $('prompt');
 
-const knot = window.NusKnot3D ? window.NusKnot3D.mount($('knot-canvas')) : null;
-if (knot) orb.classList.add('k3d');
+const knot = window.NusKnot3D ? window.NusKnot3D.mount(orb) : null;
 const strand = window.NusStrand && knot ? window.NusStrand.mount($('strand-layer'), knot) : null;
 
 // ---- click-through ------------------------------------------------------
@@ -58,7 +57,6 @@ function sync() {
   orb.dataset.state = state;
   orb.setAttribute('aria-expanded', String(open));
   $('knot-title').textContent = { idle: 'Calluna idle', ready: 'Calluna ready', listening: 'Calluna listening', thinking: 'Calluna working' }[state];
-  knot?.setState(state);
   probePointer();
 }
 
@@ -174,6 +172,7 @@ api?.on('guide:clear', () => {
   target = null;
   strand?.rewind();
   setCorner(homeCorner);
+  aimKnot();
   if ($('feed').children.length) panel.classList.remove('collapsed');
   sync();
   placePrompt();

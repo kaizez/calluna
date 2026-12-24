@@ -147,6 +147,39 @@ test('the overlay takes the mouse only over its own surfaces', () => {
   assert.deepEqual(ui.of('setInteractive'), [[true], [false]]);
 });
 
+test('the activation mark is hidden inline SVG inside the labelled orb, animated per state', () => {
+  const orb = html.match(/<button id="orb"[^]*?<\/button>/)[0];
+  assert.match(orb, /aria-label="Ask Calluna"/);
+  assert.match(orb, /<svg class="calluna-mark"[^>]*aria-hidden="true"/);
+  assert.match(orb, /class="mark-notch"/);
+  const css = read('renderer', 'style.css');
+  for (const state of ['listening', 'thinking']) assert.match(css, new RegExp(`data-state="${state}"\\] \\.mark-[a-z]+ \\{[^}]*animation:`), state);
+  assert.match(css, /prefers-reduced-motion: reduce[^]*animation: none !important/);
+});
+
+test('the strand leaves from the notch, which rests on a diagonal facing the screen', () => {
+  const window = {};
+  vm.runInNewContext(read('renderer', 'knot3d.js'), { window });
+  const notch = new Element();
+  const orb = Object.assign(new Element(), { querySelector: () => notch });
+  orb.rect = { left: 100, top: 200, width: 72, height: 72 };
+  const mark = window.NusKnot3D.mount(orb);
+  // Toward the centre from each corner, deliberately off the exact diagonal.
+  for (const [want, deg] of [[-2.6, -135], [-0.5, -45], [0.5, 45], [2.6, 135]]) {
+    mark.setRotate(want);
+    assert.equal(notch.attrs.transform, `rotate(${deg} 36 36)`);
+    const seam = mark.getTailAnchor(0), open = mark.getTailAnchor(1);
+    assert.ok(Math.abs(Math.atan2(open.y - seam.y, open.x - seam.x) - (deg * Math.PI) / 180) < 1e-9);
+    assert.ok(Math.abs(Math.hypot(open.x - 136, open.y - 236) - 24) < 1e-9);
+  }
+  mark.setUnravel(1);
+  assert.equal(orb.classList.contains('unravelled'), true);
+  assert.equal(mark.getTailAnchor().x, mark.getTailAnchor(1).x);
+  mark.setUnravel(0);
+  assert.equal(orb.classList.contains('unravelled'), false);
+  assert.equal(window.NusKnot3D.mount(Object.assign(new Element(), { querySelector: () => null })), null);
+});
+
 test('the prompt and the Knot stay off the highlighted control', () => {
   const ui = load();
   // The Knot's home corner is bottom right.

@@ -83,9 +83,12 @@
           </div>
 
           <button id="orb" type="button" title="Ask Calluna" aria-label="Ask Calluna" aria-expanded="false">
-            <canvas id="knot-canvas" aria-hidden="true"></canvas>
-            <svg class="knot-fallback" viewBox="0 0 88 88" aria-hidden="true">
-              <path d="M17 47C13 29 28 15 45 17C63 19 72 37 64 52C57 66 38 70 26 60C15 51 16 35 26 27C37 18 54 23 59 36C64 48 54 60 42 60"/>
+            <svg class="calluna-mark" viewBox="0 0 72 72" aria-hidden="true" focusable="false">
+              <circle class="mark-orbit" cx="36" cy="36" r="28"/>
+              <g class="mark-notch" transform="rotate(-135 36 36)">
+                <path class="mark-ring" d="M56.86 43A22 22 0 1 1 56.86 29H45.75A12 12 0 1 0 45.75 43Z"/>
+                <path class="mark-core" d="M36 29.5L42.5 36L36 42.5L29.5 36Z"/>
+              </g>
             </svg>
           </button>
         </div>

@@ -1,44 +1,15 @@
-// The Knot: a glass trefoil drawn on canvas 2D, no libraries, CSP-safe.
-// Trimmed port of companion/renderer/knot3d.js from Nūs Desktop (MIT,
+// The Knot's activation mark and the material of its strand. The mark itself is
+// static SVG in index.html (styled and animated by style.css); this file only
+// orients its notch and reports where the strand leaves it. The strand material
+// is a trimmed port of companion/renderer/knot3d.js from Nūs Desktop (MIT,
 // Copyright (c) 2026 Pranav Desu). See ../NOTICE and ../LICENSE-NUS.
 (() => {
   'use strict';
 
   const TWO_PI = Math.PI * 2;
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
-  const smooth = (v) => { const x = clamp01(v); return x * x * (3 - 2 * x); };
 
-  function trefoilPoint(t) {
-    return { x: Math.sin(t) + 2 * Math.sin(2 * t), y: Math.cos(t) - 2 * Math.cos(2 * t), z: -Math.sin(3 * t) };
-  }
-
-  // Opens only the final arc, so one end can be pulled out as the strand.
-  function curvePoint(t, u) {
-    if (u <= 0) return trefoilPoint(t);
-    const a = trefoilPoint(t);
-    const q = smooth((t / TWO_PI - 0.68) / 0.32);
-    const e = q * smooth(u);
-    const seam = trefoilPoint(TWO_PI);
-    const b = { x: seam.x + Math.sin(q * Math.PI) * 0.3, y: seam.y - q * 6.4, z: seam.z + Math.sin(q * Math.PI) * 0.18 };
-    return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: a.z + (b.z - a.z) * e };
-  }
-
-  function parseColor(raw, fallback) {
-    const m = String(raw || '').trim().match(/^#([0-9a-f]{6})$/i);
-    if (!m) return fallback;
-    const n = parseInt(m[1], 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-
-  // Per-state motion and tint: monochrome at rest, accent while active.
-  const STATES = {
-    idle: { speed: 1, band: 1, tint: 0.12, glow: 0.35 },
-    ready: { speed: 1.25, band: 1.3, tint: 0.3, glow: 0.5 },
-    listening: { speed: 1.7, band: 1.9, tint: 0.62, glow: 0.75 },
-    thinking: { speed: 2.4, band: 2.6, tint: 0.55, glow: 0.85 },
-  };
-
-  // Material: short cylinder slices shaded across the tube, shared with the strand.
+  // Material: short cylinder slices shaded across the tube, used by the strand.
   const D = [13, 15, 25];
   const S = [201, 206, 220];
   const LEVELS = 12;
@@ -127,177 +98,44 @@
     ctx.restore();
   }
 
-  // The reflective wall / core / rim treatment of the desktop mark.
-  function drawReferenceTube(ctx, pts, tube, acc, tint, glow, dpr) {
-    const [ar, ag, ab] = acc;
-    const runLen = Math.floor((pts.length - 1) / 18);
-    const runs = [];
-    for (let i = 0; i < 18; i++) {
-      const from = i * runLen, to = i === 17 ? pts.length - 1 : from + runLen;
-      let z = 0;
-      for (let j = from; j <= to; j++) z += pts[j].z;
-      runs.push({ from, to, z: z / (to - from + 1) });
-    }
-    // The dark body is trimmed at both ends so it cannot bite into a neighbour.
-    const path = (run, trim = 0) => {
-      let { from, to } = run;
-      for (let d = 0; from < to && d < trim; from++) d += Math.hypot(pts[from + 1].sx - pts[from].sx, pts[from + 1].sy - pts[from].sy);
-      for (let d = 0; to > from && d < trim; to--) d += Math.hypot(pts[to].sx - pts[to - 1].sx, pts[to].sy - pts[to - 1].sy);
-      ctx.beginPath();
-      ctx.moveTo(pts[from].sx, pts[from].sy);
-      for (let i = from + 1; i <= to; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
-    };
-    const gradient = (run, colorAt) => {
-      const a = pts[run.from], b = pts[run.to];
-      const grad = ctx.createLinearGradient(a.sx, a.sy, b.sx, b.sy);
-      [run.from, Math.floor((run.from + run.to) / 2), run.to].forEach((i, n) => grad.addColorStop(n / 2, colorAt(0.5 + pts[i].z * 0.5)));
-      return grad;
-    };
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const run of runs.sort((a, b) => a.z - b.z)) {
-      const midLit = 0.5 + run.z * 0.5;
-      const w = tube * pts[Math.floor((run.from + run.to) / 2)].persp;
-      path(run, w * 0.95);
-      ctx.strokeStyle = gradient(run, (lit) => rgb([D[0] + Math.round(lit * 9), D[1] + Math.round(lit * 10), D[2] + Math.round(lit * 13)]));
-      ctx.lineWidth = w * 1.72;
-      ctx.stroke();
-      path(run);
-      ctx.strokeStyle = gradient(run, (lit) => rgb([0, 1, 2].map((i) => mix(D[i], S[i], 0.2 + lit * 0.62))));
-      ctx.lineWidth = w * 1.06;
-      ctx.stroke();
-      path(run);
-      if (midLit > 0.55) {
-        ctx.shadowBlur = (7 + glow * 16) * dpr * 0.7;
-        ctx.shadowColor = `rgba(${Math.round(ar * 0.6 + 100)}, ${Math.round(ag * 0.6 + 100)}, 255, ${0.12 + glow * 0.25})`;
-      }
-      ctx.strokeStyle = gradient(run, (lit) => {
-        const f = Math.min(1, 0.38 + lit * 0.55);
-        return rgb([mix(mix(S[0], 255, f), ar, tint * 0.55), mix(mix(S[1], 255, f), ag, tint * 0.55), mix(mix(S[2], 255, f), ab, tint * 0.3)]);
-      });
-      ctx.lineWidth = w * 0.46;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      if (midLit > 0.58) {
-        path(run);
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.25 + ((midLit - 0.58) / 0.42) * 0.5})`;
-        ctx.lineWidth = Math.max(1, w * 0.15);
-        ctx.stroke();
-      }
-    }
-  }
+  // Mark geometry, in units of the SVG's 72 x 72 viewBox.
+  const VIEW = 72;
+  const SEAM = 12;   // inner edge of the ring, on the notch axis
+  const MOUTH = 24;  // just outside the notch, where the strand starts
+  const THREAD = 3;  // half-width of the strand as it leaves the mark
+  const QUARTER = Math.PI / 2;
 
-  // Draws on `canvas`; returns null when canvas is unavailable.
-  function mount(canvas) {
-    const ctx = canvas.getContext && canvas.getContext('2d');
-    if (!ctx) return null;
-    const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const RATIO = 0.285, TUBE_RATIO = 0.05, FOV = 6.2, BASE_POSE = 2.35;
-
-    let state = 'idle';
-    let time = BASE_POSE, bandTime = BASE_POSE, tumble = BASE_POSE;
-    let last = performance.now();
-    let { speed, tint, glow, band } = STATES.idle;
-    let unravel = 0, unravelTarget = 0;
-    let rotate = 0;
-    let lastTube = 1;
-    let accent = [214, 219, 234], accentAt = 0;
-
-    function resize() {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(1, Math.round(rect.width * dpr)), h = Math.max(1, Math.round(rect.height * dpr));
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      return dpr;
-    }
-
-    function projector() {
-      const cx = canvas.width / 2, cy = canvas.height / 2;
-      const R = Math.min(canvas.width, canvas.height) * RATIO;
-      const cosX = Math.cos(tumble * 0.26), sinX = Math.sin(tumble * 0.26);
-      const cosY = Math.cos(tumble * 0.17), sinY = Math.sin(tumble * 0.17);
-      const rc = Math.cos(rotate), rs = Math.sin(rotate);
-      return (p) => {
-        const x = p.x / 3, y = p.y / 3, z = p.z / 1.2;
-        const x1 = x * cosY + z * sinY, z1 = -x * sinY + z * cosY;
-        const y1 = y * cosX - z1 * sinX, z2 = y * sinX + z1 * cosX;
-        const persp = FOV / (FOV - z2 * 1.6);
-        return { sx: cx + (x1 * rc - y1 * rs) * R * persp, sy: cy + (x1 * rs + y1 * rc) * R * persp, z: z2, persp };
-      };
-    }
-
-    const tubeAt = (u, dpr) => Math.max(0.9 * dpr, Math.min(canvas.width, canvas.height) * TUBE_RATIO * (1 - u * 0.45));
-
-    function render(now) {
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
-      last = now;
-      const target = STATES[state];
-      const k = reduced ? 1 : 1 - Math.exp(-dt * 4.5);
-      speed += (target.speed - speed) * k;
-      tint += (target.tint - tint) * k;
-      glow += (target.glow - glow) * k;
-      band += (target.band - band) * k;
-      unravel += (unravelTarget - unravel) * (reduced ? 1 : 1 - Math.exp(-dt * 2.75));
-      if (!reduced) { time += dt * speed; bandTime += dt * band; }
-      tumble = BASE_POSE + Math.sin(time * 0.18) * 0.16 * (1 - unravel * 0.85);
-      if (now - accentAt > 500) {
-        accent = parseColor(getComputedStyle(canvas.parentElement).getPropertyValue('--knot-accent'), accent);
-        accentAt = now;
-      }
-
-      const dpr = resize();
-      const W = canvas.width, H = canvas.height, R = Math.min(W, H) * RATIO;
-      const tube = tubeAt(unravel, dpr);
-      lastTube = tube;
-      const project = projector();
-      ctx.clearRect(0, 0, W, H);
-
-      const halo = ctx.createRadialGradient(W / 2, H / 2, R * 0.2, W / 2, H / 2, R * 1.5);
-      halo.addColorStop(0, `rgba(${accent.join()},${(0.05 + glow * 0.09) * (1 - unravel)})`);
-      halo.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = halo;
-      ctx.fillRect(0, 0, W, H);
-
-      ctx.save();
-      ctx.translate(W / 2, H / 2);
-      ctx.rotate(-0.42);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, R * 1.62, R * 0.58, 0, 0, TWO_PI);
-      ctx.strokeStyle = `rgba(240, 237, 227, ${(0.05 + glow * 0.05) * (1 - unravel)})`;
-      ctx.lineWidth = dpr;
-      ctx.stroke();
-      ctx.restore();
-
-      const points = [];
-      for (let i = 0; i <= 200; i++) points.push(project(curvePoint((i / 200) * TWO_PI, unravel)));
-      drawReferenceTube(ctx, points, tube, accent, tint, glow, dpr);
-
-      const phase = ((bandTime * 0.11) % 1 + 1) % 1;
-      const light = points[Math.floor(phase * 200)];
-      drawLight(ctx, light.sx, light.sy, tube * (2.6 + glow * 1.6) * light.persp, accent, 0.35 + glow * 0.45);
-    }
-
-    function loop(now) { render(now); requestAnimationFrame(loop); }
-    const redraw = () => { if (reduced) render(performance.now()); };
-    if (reduced) redraw(); else requestAnimationFrame(loop);
-    window.addEventListener('resize', redraw);
+  // `orb` holds the mark; returns null when the mark is missing.
+  function mount(orb) {
+    const notch = orb.querySelector('.mark-notch');
+    if (!notch) return null;
+    let angle = 0, unravel = 0;
 
     return {
-      setState(next) { state = STATES[next] ? next : 'idle'; accentAt = 0; redraw(); },
-      setUnravel(value) { unravelTarget = clamp01(Number(value) || 0); redraw(); },
-      setRotate(rad) { rotate = Number(rad) || 0; redraw(); },
-      // Viewport position of the open end at unravel level u (live when omitted).
+      // The notch rests on a diagonal, so it reads the same in every corner.
+      setRotate(rad) {
+        angle = Math.round(((Number(rad) || 0) - QUARTER / 2) / QUARTER) * QUARTER + QUARTER / 2;
+        notch.setAttribute('transform', `rotate(${(angle * 180) / Math.PI} 36 36)`);
+      },
+      // While the strand is out, the core moves into the mouth of the notch.
+      setUnravel(value) {
+        unravel = clamp01(Number(value) || 0);
+        orb.classList.toggle('unravelled', unravel > 0);
+      },
+      // Viewport position of the strand's origin at unravel level u (live when omitted).
       getTailAnchor(u) {
-        const dpr = resize();
         const level = u == null ? unravel : clamp01(u);
-        const pt = projector()(curvePoint(TWO_PI, level));
-        const r = canvas.getBoundingClientRect();
-        const scale = canvas.width && r.width ? r.width / canvas.width : 1;
-        const tube = u == null ? lastTube : tubeAt(level, dpr);
-        return { x: r.left + pt.sx * scale, y: r.top + pt.sy * scale, z: pt.z, r: tube * pt.persp * scale };
+        const r = orb.getBoundingClientRect();
+        const scale = r.width / VIEW;
+        const reach = (SEAM + (MOUTH - SEAM) * level) * scale;
+        return {
+          x: r.left + r.width / 2 + Math.cos(angle) * reach,
+          y: r.top + r.height / 2 + Math.sin(angle) * reach,
+          z: 0, r: THREAD * scale,
+        };
       },
     };
   }
 
-  window.NusKnot3D = { mount, material: { sprites, drawTube, drawBright, drawLight, lightSide, parseColor } };
+  window.NusKnot3D = { mount, material: { sprites, drawTube, drawBright, drawLight, lightSide } };
 })();
