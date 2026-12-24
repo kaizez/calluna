@@ -4,14 +4,14 @@
 // does not parse is refused rather than guessed.
 const { ProtocolError, MAX_STEPS } = require('./protocol');
 
-// Split on "then" outside double quotes.
+// Split on "then" or a command-boundary comma outside double quotes.
 function splitSteps(text) {
   const parts = [];
   let current = '';
   const tokens = text.split(/("[^"]*")/);
   for (const token of tokens) {
     if (token.startsWith('"')) { current += token; continue; }
-    const pieces = token.split(/\s*(?:,\s*)?\b(?:and then|then)\b\s*/i);
+    const pieces = token.split(/\s*(?:\b(?:and then|then)\b|,(?=\s*(?:open|launch|start|focus|switch to|bring up|go to|navigate to|browse to|visit|click|press|tap|select|type|enter|write|list|show|find)\b))\s*/i);
     current += pieces[0];
     for (const piece of pieces.slice(1)) { parts.push(current); current = piece; }
   }
@@ -21,7 +21,21 @@ function splitSteps(text) {
 
 const looksLikeUrl = (s) => /^https?:\/\/\S+$/i.test(s) || /^(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|sg|edu|gov|app|ai|co|uk|au|my)(?::\d+)?(?:\/\S*)?$/i.test(s);
 const unquote = (s) => s.replace(/^["“'](.*)["”']$/, '$1').trim();
-const appName = (s) => unquote(s).replace(/^the\s+/i, '').replace(/\s+app$/i, '');
+const APP_ALIASES = new Map([
+  ['zen browser', 'zen'],
+  ['zen', 'zen'],
+  ['chrome browser', 'chrome'],
+  ['google chrome', 'chrome'],
+  ['microsoft edge', 'edge'],
+  ['edge browser', 'edge'],
+]);
+const URL_ALIASES = new Map([
+  ['telegram', 'https://web.telegram.org/'],
+]);
+const appName = (s) => {
+  const cleaned = unquote(s).replace(/^the\s+/i, '').replace(/\s+app$/i, '').trim();
+  return APP_ALIASES.get(cleaned.toLowerCase()) || cleaned;
+};
 
 function parseStep(raw) {
   // Trailing sentence punctuation is dropped, except from text to be typed.
@@ -33,7 +47,10 @@ function parseStep(raw) {
 
   const s = text.replace(/[.!?]+$/, '');
   m = s.match(/^(?:go to|navigate to|browse to|visit)\s+(\S+)$/i);
-  if (m) return { capability: 'navigate_url', arguments: { url: m[1] } };
+  if (m) {
+    const destination = URL_ALIASES.get(m[1].toLowerCase()) || m[1];
+    return { capability: 'navigate_url', arguments: { url: destination } };
+  }
   m = s.match(/^(?:open|launch|start)\s+(.+)$/i);
   if (m) {
     const name = appName(m[1]);

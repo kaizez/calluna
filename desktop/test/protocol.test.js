@@ -16,6 +16,14 @@ test('typed commands parse into bounded steps', () => {
   assert.throws(() => plan(Array(6).fill('open notepad').join(' then ')), (e) => e.code === 'too_many_steps');
 });
 
+test('common browser aliases and command-boundary commas are handled', () => {
+  const steps = plan('open zen browser, go to telegram');
+  assert.deepEqual(steps.map((s) => s.capability), ['open_app', 'navigate_url']);
+  assert.equal(steps[0].arguments.app, 'zen');
+  assert.equal(steps[1].arguments.url, 'https://web.telegram.org/');
+  assert.equal(plan('open chrome browser')[0].arguments.app, 'chrome');
+});
+
 test('arguments are validated and unknown fields dropped', () => {
   assert.deepEqual(validateStep({ capability: 'semantic_click', arguments: { name: 'OK', evil: 1 } }), { capability: 'click', arguments: { target: 'OK' } });
   assert.equal(validateStep({ capability: 'navigate_url', arguments: { url: 'example.com/a' } }).arguments.url, 'https://example.com/a');
