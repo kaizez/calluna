@@ -72,32 +72,39 @@ p { margin: 0; overflow-wrap: anywhere; }
 #stop { padding: 6px 14px; background: rgba(217,75,67,.16); color: #ffb3ac; border-color: rgba(217,75,67,.42); }
 
 /* The Knot and its bloom. */
-#toolbar { display: flex; width: min(520px, calc(100vw - 44px)); min-height: 78px; pointer-events: none; }
+#toolbar { display: flex; width: min(520px, calc(100vw - 44px)); min-height: 58px; pointer-events: none; }
 #app[data-corner$="r"] #toolbar { justify-content: flex-end; }
-#knot-shell { position: relative; width: 76px; height: 76px; flex: 0 0 76px; }
-#orb { position: absolute; z-index: 5; inset: 2px; width: 72px; height: 72px; padding: 0; border-radius: 50%; border-color: var(--hair); background: #0d0f19; --knot-accent: var(--marble); transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease; }
-#orb:hover { transform: translateY(-2px) scale(1.035); box-shadow: 0 0 26px rgba(80,108,255,.2); }
-#orb:active { transform: scale(.96); }
-#orb[data-state="ready"] { --knot-accent: var(--accent); }
-#orb[data-state="listening"] { --knot-accent: var(--accent); box-shadow: 0 0 26px rgba(214,219,234,.22); }
-#orb[data-state="thinking"] { --knot-accent: #8c96ff; box-shadow: 0 0 28px rgba(140,150,255,.26); }
-/* The activation mark: a notched ring around a diamond core. */
-.calluna-mark { position: absolute; top: -1px; left: -1px; width: 72px; height: 72px; pointer-events: none; }
-.mark-ring { fill: var(--marble); }
-.mark-core { fill: var(--knot-accent); transform-origin: 36px 36px; transition: transform 240ms cubic-bezier(.2,.8,.2,1), fill 220ms ease; }
-.mark-orbit { fill: none; stroke: var(--knot-accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 34 142; opacity: 0; transform-origin: 36px 36px; }
+#knot-shell { position: relative; width: min(420px, calc(100vw - 44px)); height: 54px; flex: 0 1 420px; }
+/* Compact notch bar: a small floating status pill rather than a mascot orb. */
+#orb { position: absolute; z-index: 5; right: 0; bottom: 0; display: flex; align-items: center; gap: 9px; width: min(360px, calc(100vw - 44px)); height: 46px; padding: 0 17px 0 13px; border: 1px solid rgba(144,165,255,.36); border-radius: 16px 16px 8px 16px; background: linear-gradient(110deg, rgba(13,15,25,.98), rgba(25,31,58,.96)); color: var(--marble); box-shadow: 0 12px 32px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.04) inset; transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease, border-color 220ms ease; text-align: left; }
+#app[data-corner$="l"] #orb { left: 0; right: auto; border-radius: 16px 16px 16px 8px; }
+#orb:hover { transform: translateY(-2px); border-color: rgba(144,165,255,.8); box-shadow: 0 16px 38px rgba(0,0,0,.48), 0 0 24px rgba(80,108,255,.18); }
+#orb:active { transform: translateY(0) scale(.985); }
+#orb[data-state="ready"] { border-color: rgba(144,165,255,.8); }
+#orb[data-state="listening"] { border-color: #ff8d82; box-shadow: 0 0 24px rgba(255,111,101,.22); }
+#orb[data-state="thinking"] { border-color: #8c96ff; box-shadow: 0 0 28px rgba(140,150,255,.28); }
+.notch-mark { position: relative; display: inline-flex; align-items: center; gap: 3px; width: 28px; height: 28px; padding: 5px 4px; border: 1px solid rgba(243,240,232,.75); border-radius: 9px 3px 9px 3px; transform: rotate(-12deg); flex: 0 0 auto; }
+.notch-mark::after { content: ''; position: absolute; right: -1px; top: -1px; width: 9px; height: 9px; background: #171d36; clip-path: polygon(0 0,100% 0,100% 100%); }
+.notch-mark i { display: block; width: 4px; height: 13px; border-radius: 2px; background: var(--accent); transform: skewY(-20deg); }
+.notch-mark i:nth-child(2) { height: 17px; background: #d8dcff; }
+.notch-mark i:nth-child(3) { height: 10px; opacity: .7; }
+#notch-state { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+#notch-question { min-width: 0; overflow: hidden; color: var(--tx-mut); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+#orb[data-state="listening"] .notch-mark { animation: notchPulse 1.2s ease-in-out infinite; }
+#orb[data-state="thinking"] .notch-mark { animation: notchThink 1.8s ease-in-out infinite; }
+/* Kept as an invisible compatibility anchor for the strand module. */
+.calluna-mark { display: none; }
 #orb[data-state="listening"] .mark-core { animation: markPulse 1.4s ease-in-out infinite; }
-#orb[data-state="thinking"] .mark-orbit { opacity: 1; animation: markOrbit 2.4s linear infinite; }
-/* The strand is out: the core sits in the notch, at the thread's root. */
-#orb.unravelled .mark-core { animation: none; transform: translateX(18px) scale(.8); }
+#orb[data-state="thinking"] .mark-orbit { animation: markOrbit 2.4s linear infinite; }
 
 #knot-bloom {
-  position: absolute; z-index: 4; left: 88px; bottom: 1px; width: min(424px, calc(100vw - 124px)); padding: 9px 12px 9px 16px;
-  opacity: 0; pointer-events: none; transform: translateX(-18px) scaleX(.84); transform-origin: left center;
+  position: absolute; z-index: 4; left: 0; bottom: 55px; width: min(424px, calc(100vw - 44px)); padding: 9px 12px 9px 16px;
+  opacity: 0; pointer-events: none; transform: translateY(10px) scale(.96); transform-origin: bottom left;
   transition: opacity 180ms ease, transform 240ms cubic-bezier(.2,.8,.2,1);
 }
-#app[data-corner$="r"] #knot-bloom { left: auto; right: 88px; transform: translateX(18px) scaleX(.84); transform-origin: right center; }
-#app[data-corner^="t"] #knot-bloom { bottom: auto; top: 1px; }
+#app[data-corner$="r"] #knot-bloom { left: auto; right: 0; transform: translateY(10px) scale(.96); transform-origin: bottom right; }
+#app[data-corner^="t"] #knot-bloom { bottom: auto; top: 55px; transform-origin: top right; }
+#app[data-corner^="t"] #app[data-corner$="l"] #knot-bloom { transform-origin: top left; }
 /* The bridge keeps hover while the pointer crosses from the Knot to the capsule. */
 #knot-bloom::after { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 16px; }
 #app[data-corner$="r"] #knot-bloom::after { right: auto; left: 100%; }
@@ -126,6 +133,13 @@ p { margin: 0; overflow-wrap: anywhere; }
 #corner-pick button { padding: 0; border: 0; border-radius: 2px; background: rgba(255,255,255,.18); }
 #corner-pick button.on { background: var(--accent); }
 
+/* NŪS-style on-screen annotation: a visible target ring and tiny label.
+   It never captures the mouse, so the user can still click the highlighted control. */
+#annotation { position: fixed; z-index: 4; pointer-events: none; }
+.annotation-ring { position: absolute; inset: -8px; border: 2px solid var(--accent); border-radius: 10px; box-shadow: 0 0 0 4px rgba(80,108,255,.16), 0 0 22px rgba(80,108,255,.42); animation: annotationPulse 1.5s ease-in-out infinite; }
+.annotation-label { position: absolute; left: 0; bottom: calc(100% + 12px); max-width: 220px; padding: 6px 9px; border: 1px solid rgba(144,165,255,.45); border-radius: 999px 999px 999px 4px; background: rgba(13,15,25,.94); color: #eef0ff; font-size: 10px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; box-shadow: 0 8px 22px rgba(0,0,0,.36); }
+#app[data-corner^="t"] ~ #annotation .annotation-label { bottom: auto; top: calc(100% + 12px); border-radius: 4px 999px 999px 999px; }
+
 /* Floating pieces near the Knot or the thread tip. */
 #prompt { position: fixed; z-index: 6; width: 290px; padding: 11px 14px 11px; line-height: 1.42; animation: fadeUp 200ms ease both; }
 #prompt-preview { margin-top: 6px; color: var(--tx-mut); font-family: ui-monospace, monospace; font-size: 11.5px; }
@@ -142,6 +156,9 @@ p { margin: 0; overflow-wrap: anywhere; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 @keyframes markPulse { 50% { transform: scale(1.3); } }
 @keyframes markOrbit { to { transform: rotate(360deg); } }
+@keyframes notchPulse { 50% { transform: rotate(-12deg) scale(1.1); box-shadow: 0 0 16px rgba(255,111,101,.35); } }
+@keyframes notchThink { 0%, 100% { transform: rotate(-12deg) translateX(0); } 50% { transform: rotate(-12deg) translateX(3px); } }
+@keyframes annotationPulse { 0%, 100% { opacity: .7; transform: scale(.985); } 50% { opacity: 1; transform: scale(1.015); } }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -215,22 +215,28 @@ function Launch-App($name) {
   return @{ launched=$true; appName=(Clip $hits[0].Name) }
 }
 
-# Host only, from a known browser's address bar.
+# Host only, from a known browser's address bar. Chromium/Zen expose
+# slightly different names depending on version and localisation, so prefer a
+# named address control but fall back to a URL-looking Edit value.
 function Browser-Url($hwnd) {
   $h = [IntPtr][int64]$hwnd
-  if (-not $Browsers.ContainsKey((Process-Name ([int][CallunaWin]::Pid($h))))) { return @{ url='' } }
+  if (-not $Browsers.ContainsKey((Process-Name ([int][CallunaWin]::Pid($h))))) { return @{ url=''; candidates=@() } }
   $root = $AE::FromHandle($h)
   $condition = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+  $fallback = @()
   foreach ($edit in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
-    if (($edit.Current.Name -match 'address|search or enter|location') -or ($edit.Current.AutomationId -eq 'urlbar-input')) {
-      $p = $null
-      if ($edit.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) {
-        $bare = ([string]$p.Current.Value) -replace '^[a-zA-Z]+://', ''
-        return @{ url=($bare -split '[/?#]')[0] }
-      }
+    $p = $null
+    if (-not $edit.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { continue }
+    $value = [string]$p.Current.Value
+    if (-not $value) { continue }
+    $bare = ($value -replace '^[a-zA-Z]+://', '') -split '[/?#]' | Select-Object -First 1
+    if ($edit.Current.Name -match 'address|search or enter|location|url|omnibox' -or $edit.Current.AutomationId -eq 'urlbar-input') {
+      return @{ url=$bare; candidates=@($bare) }
     }
+    if ($value -match '^[a-zA-Z][a-zA-Z0-9+.-]*://|^[^\s/]+\.[^\s/]+') { $fallback += $bare }
   }
-  return @{ url='' }
+  if ($fallback.Count) { return @{ url=$fallback[0]; candidates=@($fallback) } }
+  return @{ url=''; candidates=@() }
 }
 
 function Invoke-Control($req) {

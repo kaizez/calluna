@@ -14,6 +14,7 @@ let activeTask = null;
 let pending = null;      // the open confirmation event
 let target = null;       // highlighted control, in overlay CSS px
 let listening = false;
+let planning = false;    // goal is being handed to the thinking brain
 let workerText = 'Starting';
 let listenTimer = null;
 
@@ -24,6 +25,8 @@ const orb = $('orb');
 const quickAsk = $('quick-ask');
 const quickInput = $('quick-input');
 const prompt = $('prompt');
+const annotation = $('annotation');
+const annotationLabel = $('annotation-label');
 
 const knot = window.NusKnot3D ? window.NusKnot3D.mount(orb) : null;
 const strand = window.NusStrand && knot ? window.NusStrand.mount($('strand-layer'), knot) : null;
@@ -48,7 +51,7 @@ api?.on('overlay:cursor', (point) => probeAt(point.x, point.y));
 
 // ---- the Knot -----------------------------------------------------------
 function sync() {
-  const state = listening ? 'listening' : pending ? 'ready' : activeTask ? 'thinking' : (!panel.classList.contains('collapsed') || !quickAsk.hidden) ? 'ready' : 'idle';
+  const state = listening ? 'listening' : pending ? 'ready' : (activeTask || planning) ? 'thinking' : (!panel.classList.contains('collapsed') || !quickAsk.hidden) ? 'ready' : 'idle';
   const open = !panel.classList.contains('collapsed');
   toolbar.dataset.knotState = state;
   toolbar.classList.toggle('open', open && !target);
@@ -56,7 +59,9 @@ function sync() {
   toolbar.classList.toggle('guiding', Boolean(target));
   orb.dataset.state = state;
   orb.setAttribute('aria-expanded', String(open));
-  $('knot-title').textContent = { idle: 'Calluna idle', ready: 'Calluna ready', listening: 'Calluna listening', thinking: 'Calluna working' }[state];
+  $('knot-title').textContent = { idle: 'Calluna idle', ready: 'Calluna ready', listening: 'Calluna listening', thinking: 'Calluna thinking' }[state];
+  $('notch-state').textContent = { idle: 'Calluna', ready: 'Ready', listening: 'Listening', thinking: 'Thinking' }[state];
+  $('notch-question').textContent = state === 'thinking' ? 'Turning your goal into safe steps…' : state === 'listening' ? 'Speak your request' : state === 'ready' ? 'Click to ask' : 'Ready when you are';
   probePointer();
 }
 
@@ -160,6 +165,12 @@ window.addEventListener('resize', relayout);
 api?.on('guide:target', (rect) => {
   if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)) return;
   target = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+  annotation.style.left = `${rect.x}px`;
+  annotation.style.top = `${rect.y}px`;
+  annotation.style.width = `${rect.w}px`;
+  annotation.style.height = `${rect.h}px`;
+  annotationLabel.textContent = rect.label ? `Calluna: ${String(rect.label).slice(0, 80)}` : 'Calluna is looking here';
+  annotation.hidden = false;
   closeQuickAsk();
   closeTour();
   panel.classList.add('collapsed');
@@ -168,6 +179,7 @@ api?.on('guide:target', (rect) => {
 });
 
 api?.on('guide:clear', () => {
+  annotation.hidden = true;
   if (!target) return;
   target = null;
   strand?.rewind();
@@ -239,16 +251,26 @@ $('stop').addEventListener('click', () => { if (activeTask) api.cancel(activeTas
 // ---- asking --------------------------------------------------------------
 async function ask(input) {
   const text = input.value.trim();
-  if (!text || activeTask) return;
+  if (!text || activeTask || planning) return;
+
+  // Land the user's request immediately; planning must never make the UI feel stuck.
+  input.value = '';
+  row('asked', '', text);
+  planning = true;
+  sync();
+  showPanel(true);
+  row('plan', 'Thinking', 'Turning that into safe steps…');
+
   const reply = await api.submit(text);
+  planning = false;
   if (!reply.ok) {
     row('blocked', reply.escalated ? 'Needs planning' : 'Blocked', reply.message);
-    $('text').value = text;
+    input.value = text;
+    sync();
     showPanel(true);
     return;
   }
-  input.value = '';
-  row('asked', '', text);
+  sync();
 }
 $('ask').addEventListener('submit', (event) => { event.preventDefault(); return ask($('text')); });
 

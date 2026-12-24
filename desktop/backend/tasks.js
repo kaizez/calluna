@@ -157,7 +157,9 @@ function createTaskEngine({ store, executor, memory = null, timing = {}, now = D
       if (!executor.available()) fail(task, ctx, `I sent ${host} to the browser, but cannot check it without the Windows worker.`);
       const seen = await poll(task, limits.launchMs, async () => {
         const fg = await executor.foreground();
-        return hostOf((await executor.browserUrl(fg.hwnd)).url || '') === hostOf(url);
+        const observed = await executor.browserUrl(fg.hwnd);
+        const candidates = [observed?.url, ...(Array.isArray(observed?.candidates) ? observed.candidates : [])].filter(Boolean);
+        return candidates.some((candidate) => hostOf(candidate) === hostOf(url));
       });
       if (!seen) fail(task, ctx, `I sent ${host} to the browser, but could not confirm the address.`);
       succeed(task, ctx, `The browser is on ${host}.`, { evidence: 'address_bar', host });

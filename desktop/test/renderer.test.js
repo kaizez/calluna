@@ -180,6 +180,19 @@ test('the strand leaves from the notch, which rests on a diagonal facing the scr
   assert.equal(window.NusKnot3D.mount(Object.assign(new Element(), { querySelector: () => null })), null);
 });
 
+test('screen annotation follows a guided target and clears cleanly', () => {
+  const ui = load();
+  ui.send('guide:target', { x: 120, y: 240, w: 180, h: 44, label: 'Send' });
+  assert.equal(ui.$('annotation').hidden, false);
+  assert.equal(ui.$('annotation').style.left, '120px');
+  assert.equal(ui.$('annotation').style.top, '240px');
+  assert.equal(ui.$('annotation').style.width, '180px');
+  assert.equal(ui.$('annotation').style.height, '44px');
+  assert.equal(ui.$('annotation-label').textContent, 'Calluna: Send');
+  ui.send('guide:clear');
+  assert.equal(ui.$('annotation').hidden, true);
+});
+
 test('the prompt and the Knot stay off the highlighted control', () => {
   const ui = load();
   // The Knot's home corner is bottom right.

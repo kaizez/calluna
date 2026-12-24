@@ -165,7 +165,7 @@ function createDesktopRuntime(electron, options = {}) {
     guide.loadFile(path.join(__dirname, 'renderer', 'highlight.html'));
     // The Knot's thread runs to the control when it is on the overlay's display.
     const own = overlayBounds();
-    if (own && intersects(own, dip)) send('guide:target', { x: dip.x - own.x, y: dip.y - own.y, w: dip.width, h: dip.height });
+    if (own && intersects(own, dip)) send('guide:target', { x: dip.x - own.x, y: dip.y - own.y, w: dip.width, h: dip.height, label: String(label || '').slice(0, 80) });
     else send('guide:clear');
   }
   function destroyGuide() {

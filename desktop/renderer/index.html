@@ -8,6 +8,10 @@
 </head>
 <body>
   <canvas id="strand-layer" aria-hidden="true"></canvas>
+  <div id="annotation" aria-hidden="true" hidden>
+    <div class="annotation-ring"></div>
+    <div id="annotation-label" class="annotation-label">Calluna is looking here</div>
+  </div>
 
   <!-- The confirmation gate: a bubble by the thread tip or the Knot, never on the target. -->
   <section id="prompt" class="glass" role="alertdialog" aria-labelledby="prompt-text" hidden>
@@ -83,13 +87,10 @@
           </div>
 
           <button id="orb" type="button" title="Ask Calluna" aria-label="Ask Calluna" aria-expanded="false">
-            <svg class="calluna-mark" viewBox="0 0 72 72" aria-hidden="true" focusable="false">
-              <circle class="mark-orbit" cx="36" cy="36" r="28"/>
-              <g class="mark-notch" transform="rotate(-135 36 36)">
-                <path class="mark-ring" d="M56.86 43A22 22 0 1 1 56.86 29H45.75A12 12 0 1 0 45.75 43Z"/>
-                <path class="mark-core" d="M36 29.5L42.5 36L36 42.5L29.5 36Z"/>
-              </g>
-            </svg>
+            <span class="notch-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+            <svg class="calluna-mark" viewBox="0 0 72 72" aria-hidden="true" focusable="false"><g class="mark-notch"></g></svg>
+            <span id="notch-state">Calluna</span>
+            <span id="notch-question">Ask me anything</span>
           </button>
         </div>
       </div>

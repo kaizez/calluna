@@ -90,7 +90,7 @@ test('the overlay starts click-through, and target rects are relative to it', as
       assert.equal(ignored.at(-1)[0], ignore);
     }
     runtime.highlight({ x: 300, y: 240, w: 80, h: 30 }, 'Save');
-    assert.deepEqual(electron.sent.at(-1), ['guide:target', { x: 200, y: 200, w: 80, h: 30 }]);
+    assert.deepEqual(electron.sent.at(-1), ['guide:target', { x: 200, y: 200, w: 80, h: 30, label: 'Save' }]);
     runtime.clearHighlight();
     assert.equal(electron.sent.at(-1)[0], 'guide:clear');
     runtime.highlight({ x: 4000, y: 240, w: 80, h: 30 }, 'Other display');
