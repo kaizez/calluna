@@ -24,15 +24,33 @@ function normalizeRequest(input) {
   return { source, correlationId: id, steps: steps.map(validateStep) };
 }
 
-function createPipeline(tasks) {
-  return {
-    // An escalated request creates no task and runs nothing.
-    submit(input) {
-      const request = normalizeRequest(input);
-      if (request.escalation) return { status: 'escalated', correlationId: request.correlationId, ...request.escalation };
-      return tasks.submit(request);
-    },
-  };
+function createPipeline(tasks, { planner = null, context = () => ({}) } = {}) {
+  function submit(input) {
+    const request = normalizeRequest(input);
+    if (request.escalation) return { status: 'escalated', correlationId: request.correlationId, ...request.escalation };
+    return tasks.submit(request);
+  }
+
+  // Goal requests take the slow path only when Hermes planning is enabled.
+  // The returned plan still goes through validateStep and the same task engine.
+  async function submitText(input) {
+    const source = input?.source ?? 'typed';
+    const id = correlationId(input?.correlationId ?? input?.correlation_id);
+    const text = input?.text;
+    const request = normalizeRequest({ source, correlationId: id, text });
+    if (!request.escalation) return tasks.submit(request);
+    if (!planner?.enabled) return { status: 'escalated', correlationId: id, ...request.escalation };
+    try {
+      const steps = await planner.plan(text, context());
+      const validated = steps.map(validateStep);
+      if (!validated.length || validated.length > MAX_STEPS) throw new ProtocolError('invalid_plan', 'Hermes returned an unusable plan');
+      return tasks.submit({ source, correlationId: id, steps: validated });
+    } catch (error) {
+      return { status: 'escalated', correlationId: id, code: 'planner_unavailable', message: 'I could not safely turn that goal into verified steps, so nothing was done.' };
+    }
+  }
+
+  return { submit, submitText, planner };
 }
 
 module.exports = { normalizeRequest, createPipeline };

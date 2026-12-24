@@ -75,7 +75,7 @@ function createServer({ tasks, pipeline, store, executor, memory, providers = []
       return send(res, 200, {
         protocol: PROTOCOL_VERSION, capabilities: CAPABILITIES, windowsWorker: executor.available(),
         memory: Boolean(memory?.enabled), voice: providers.map((p) => ({ id: p.id, available: p.available })),
-        confirmation: 'overlay-only',
+        planner: Boolean(pipeline.planner?.enabled), confirmation: 'overlay-only',
       });
     }
     if (req.method === 'GET' && pathname === '/v1/state') {
@@ -85,7 +85,7 @@ function createServer({ tasks, pipeline, store, executor, memory, providers = []
     if (req.method === 'POST' && pathname === '/v1/tasks') {
       if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'unsupported_media_type', 'send application/json');
       const body = await readJson(req);
-      const task = pipeline.submit({ ...body, source: 'api' });
+      const task = await pipeline.submitText({ ...body, source: 'api' });
       if (task.status === 'escalated') return send(res, 400, { status: 'escalated', correlationId: task.correlationId, error: { code: task.code, message: task.message } });
       return send(res, 202, task);
     }

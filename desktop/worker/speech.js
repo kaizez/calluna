@@ -60,7 +60,7 @@ function createSpeechTransport({ resourcesPath, platform = process.platform, spa
         };
         timer = setTimeout(() => settle(new VoiceError('timeout')), timeoutMs);
         cancel = () => settle();
-        const handle = (line) => {
+        const handle = async (line) => {
           let message;
           try { message = JSON.parse(line.replace(/^\uFEFF/, '')); } catch (_) { return; }
           if (message?.ev === 'listening') onListening?.();
@@ -69,7 +69,7 @@ function createSpeechTransport({ resourcesPath, platform = process.platform, spa
             const text = typeof message.text === 'string' ? message.text.trim() : '';
             if (!text) return settle(new VoiceError('no_speech'));
             if (!(Number(message.confidence) >= minConfidence)) return settle(new VoiceError('low_confidence'));
-            try { deliver(text); settle(); } catch (error) { settle(error); }
+            try { await deliver(text); settle(); } catch (error) { settle(error); }
           }
         };
         child.stdout.setEncoding('utf8');

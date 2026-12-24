@@ -241,10 +241,10 @@ function createDesktopRuntime(electron, options = {}) {
     handle('overlay:set-visible', (value) => setVisible(value));
     handle('overlay:set-interactive', (value) => setInteractive(value === true));
     handle('screen:list',(request) => listScreens(request));
-    handle('task:submit', (text) => {
+    handle('task:submit', async (text) => {
       if (!backend) return { ok: false, message: 'The backend is not running.' };
       try {
-        const reply = backend.pipeline.submit({ source: 'typed', text: String(text ?? '') });
+        const reply = await backend.pipeline.submitText({ source: 'typed', text: String(text ?? '') });
         return reply.status === 'escalated' ? { ok: false, escalated: true, message: reply.message } : { ok: true, ...reply };
       }
       catch (error) { return { ok: false, message: error.name === 'ProtocolError' ? error.message : 'That request failed.' }; }
@@ -282,6 +282,7 @@ function createDesktopRuntime(electron, options = {}) {
           openExternal: (url) => shell.openExternal(url),
           highlight, clearHighlight,
           beforeAct: () => window?.blur?.(),
+          env: { ...process.env, CALLUNA_HERMES_ENABLED: process.env.CALLUNA_HERMES_ENABLED || '1' },
           voiceTransports: { windowsSpeech: createSpeechTransport({ resourcesPath: options.resourcesPath, platform: options.platform }) },
         });
       }

@@ -8,6 +8,7 @@ const { createStore } = require('./store');
 const { createExecutor } = require('./executor');
 const { createTaskEngine } = require('./tasks');
 const { createPipeline } = require('./pipeline');
+const { createHermesPlanner } = require('./hermes-planner');
 const { createMemory } = require('./memory');
 const { createVoiceProviders } = require('./providers');
 const { createVoice } = require('./voice');
@@ -18,7 +19,8 @@ function createBackend({ worker, dataDir = null, openExternal, highlight, clearH
   const executor = createExecutor({ worker, openExternal, highlight, clearHighlight, beforeAct });
   const memory = createMemory({ url: env.CALLUNA_HINDSIGHT_URL, bank: env.CALLUNA_HINDSIGHT_BANK, apiKey: env.CALLUNA_HINDSIGHT_API_KEY });
   const tasks = createTaskEngine({ store, executor, memory, timing });
-  const pipeline = createPipeline(tasks);
+  const planner = createHermesPlanner({ env });
+  const pipeline = createPipeline(tasks, { planner, context: () => store.snapshot() });
   const providers = createVoiceProviders(pipeline, voiceTransports);
   const voice = createVoice({ providers, isBusy: () => Boolean(tasks.activeTaskId()) });
   const server = createServer({ tasks, pipeline, store, executor, memory, providers, port: port ?? (Number(env.CALLUNA_PORT) || 0) });

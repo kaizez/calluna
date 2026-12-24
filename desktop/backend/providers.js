@@ -10,12 +10,12 @@ function createVoiceProvider({ id, source, pipeline, transport = null }) {
     available: Boolean(transport),
     async start({ onListening, onTranscript, onResult } = {}) {
       if (!transport) throw new Error(`${id} is not implemented`);
-      await transport.start((transcript) => {
-        onTranscript?.(transcript);
-        const result = pipeline.submit({ source, text: transcript });
-        onResult?.(result);
-        return result;
-      }, { onListening });
+        await transport.start(async (transcript) => {
+          onTranscript?.(transcript);
+          const result = pipeline.submitText ? await pipeline.submitText({ source, text: transcript }) : pipeline.submit({ source, text: transcript });
+          onResult?.(result);
+          return result;
+        }, { onListening });
     },
     async stop() { await transport?.stop(); },
   };
