@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Calluna Companion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="overlay" aria-label="Calluna Companion">
+    <header>
+      <span class="dot"></span><strong>Calluna</strong><span id="status">Starting</span>
+      <select id="mode" aria-label="Highest assistance level">
+        <option value="Teach">Teach</option><option value="Hint">Hint</option><option value="Auto">Auto</option>
+      </select>
+      <button id="updates" type="button" aria-label="Check for updates" title="Check for updates">⟳</button>
+      <button id="hide" type="button" aria-label="Hide overlay">×</button>
+    </header>
+    <section id="update" aria-live="polite" hidden>
+      <p id="update-text"></p>
+      <div>
+        <button id="update-check" type="button">Check</button>
+        <button id="update-download" type="button">Download</button>
+        <button id="update-restart" type="button">Restart to update</button>
+        <button id="update-later" type="button">Later</button>
+      </div>
+    </section>
+    <ol id="feed" aria-live="polite"></ol>
+    <section id="prompt" hidden>
+      <p id="prompt-text"></p>
+      <p id="prompt-preview" hidden></p>
+      <div><button id="approve" type="button">Approve</button><button id="decline" type="button">Cancel</button></div>
+    </section>
+    <form id="ask">
+      <input id="text" type="text" maxlength="4000" autocomplete="off" placeholder='Try: open notepad then type "hello"' aria-label="Ask Calluna">
+      <button id="send" type="submit">Go</button>
+      <button id="stop" type="button" hidden>Stop</button>
+    </form>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

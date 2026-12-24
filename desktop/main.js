@@ -1,0 +1,273 @@
+'use strict';
+
+// Calluna desktop shell, adapted from the Nūs Companion overlay/tray lifecycle.
+// Nūs Desktop source: https://github.com/potlakai/nus-desktop (MIT License).
+// See NOTICE and LICENSE-NUS.
+
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+const { createWorker } = require('./worker/probe');
+const { createBackend } = require('./backend');
+const { MODES } = require('./backend/protocol');
+const { createUpdater, disabledReason } = require('./updater');
+
+const IPC_CHANNELS = Object.freeze(['overlay:get-state', 'overlay:set-visible', 'screen:list']);
+const BACKEND_CHANNELS = Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'mode:set', 'backend:get-info']);
+const UPDATE_CHANNELS = Object.freeze(['update:get-state', 'update:check', 'update:download', 'update:later', 'update:restart']);
+const MAX_CAPTURE_SOURCES = 16;
+const OVERLAY_SIZE = Object.freeze({ width: 420, height: 440 });
+
+function createOverlayState() {
+  return { visible: true, alwaysOnTop: true, tray: true, sidecar: { available: false } };
+}
+
+function overlayWindowOptions(preloadPath, bounds = {}) {
+  return {
+    width: Number.isFinite(bounds.width) ? Math.max(320, Math.min(4096, bounds.width)) : 420,
+    height: Number.isFinite(bounds.height) ? Math.max(120, Math.min(2160, bounds.height)) : 160,
+    x: Number.isFinite(bounds.x) ? bounds.x : undefined,
+    y: Number.isFinite(bounds.y) ? bounds.y : undefined,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    fullscreenable: false,
+    show: false,
+    webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true },
+  };
+}
+
+function normalizeCaptureRequest(value) {
+  const requested = value && typeof value === 'object' ? value : {};
+  const width = Number(requested.width || 640);
+  const height = Number(requested.height || 360);
+  return {
+    width: Number.isFinite(width) ? Math.max(64, Math.min(1920, Math.floor(width))) : 640,
+    height: Number.isFinite(height) ? Math.max(64, Math.min(1080, Math.floor(height))) : 360,
+  };
+}
+
+// IPC is only honoured from the main frame of the overlay window on our page.
+function samePage(url, page) {
+  try {
+    const [a, b] = [path.resolve(fileURLToPath(url)), path.resolve(page)];
+    return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  } catch (_) { return false; }
+}
+
+function trustedSender(event, window, page) {
+  if (!window || window.isDestroyed()) return false;
+  const contents = window.webContents;
+  return Boolean(event && event.sender === contents && event.senderFrame === contents.mainFrame && samePage(event.senderFrame.url, page));
+}
+
+function lockNavigation(window) {
+  window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
+function intersects(a, b) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+function createDesktopRuntime(electron, options = {}) {
+  if (!electron || !electron.app) throw new TypeError('electron runtime is required');
+  const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, desktopCapturer, shell, globalShortcut } = electron;
+  const preload = options.preload || path.join(__dirname, 'preload.js');
+  const page = options.page || path.join(__dirname, 'renderer', 'index.html');
+  const state = createOverlayState();
+  const worker = options.worker || createWorker({ resourcesPath: options.resourcesPath, platform: options.platform });
+  let window = null;
+  let highlightWindow = null;
+  let tray = null;
+  let backend = options.backend || null;
+  let updater = options.updater || null;
+
+  function sendState() {
+    if (window && !window.isDestroyed()) window.webContents.send('overlay:state', { ...state });
+  }
+  function createWindow() {
+    const area = screen.getPrimaryDisplay().workArea;
+    window = new BrowserWindow({
+      ...overlayWindowOptions(preload, {
+        width: Math.min(OVERLAY_SIZE.width, area.width), height: Math.min(OVERLAY_SIZE.height, area.height),
+        x: area.x + area.width - OVERLAY_SIZE.width - 20, y: area.y + 24,
+      }),
+      movable: true,
+    });
+    window.setAlwaysOnTop(true);
+    if (window.webContents.on) lockNavigation(window);
+    window.loadFile(page);
+    window.on('closed', () => { window = null; });
+    return window;
+  }
+  function setVisible(visible) {
+    state.visible = Boolean(visible);
+    if (!window) createWindow();
+    if (state.visible) window.showInactive(); else window.hide();
+    sendState();
+    return { visible: state.visible };
+  }
+
+  // Click-through ring drawn over the target control (Nūs-style guidance).
+  function highlight(rect, label) {
+    if (!rect) return;
+    const dip = screen.screenToDipRect ? screen.screenToDipRect(null, { x: rect.x, y: rect.y, width: rect.w, height: rect.h }) : { x: rect.x, y: rect.y, width: rect.w, height: rect.h };
+    const display = screen.getDisplayMatching(dip);
+    clearHighlight();
+    const guide = new BrowserWindow({
+      ...display.bounds, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false,
+      webPreferences: { preload: path.join(__dirname, 'highlight-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    highlightWindow = guide;
+    guide.setIgnoreMouseEvents(true);
+    guide.setAlwaysOnTop(true, 'screen-saver');
+    lockNavigation(guide);
+    guide.webContents.once('did-finish-load', () => {
+      if (guide.isDestroyed()) return;
+      guide.webContents.send('highlight:show', { x: dip.x - display.bounds.x, y: dip.y - display.bounds.y, width: dip.width, height: dip.height, label: String(label || '').slice(0, 60) });
+      guide.showInactive();
+    });
+    guide.loadFile(path.join(__dirname, 'renderer', 'highlight.html'));
+    // The panel must not sit on top of the control the user is asked to click.
+    if (window && !window.isDestroyed()) {
+      const own = window.getBounds();
+      if (intersects(own, dip)) window.setPosition(display.workArea.x + 20, own.y);
+    }
+  }
+  function clearHighlight() {
+    if (highlightWindow && !highlightWindow.isDestroyed()) highlightWindow.destroy();
+    highlightWindow = null;
+  }
+
+  function trayMenu() {
+    const update = updater?.snapshot();
+    const items = [];
+    if (update && update.phase !== 'disabled') {
+      items.push({ type: 'separator' });
+      if (update.canRestart) items.push({ label: `Restart to update to ${update.version}`, click: () => { setVisible(true); updater.restart(); } });
+      else if (update.canDownload) items.push({ label: `Update ${update.version} available…`, click: () => { setVisible(true); updater.check(); } });
+      items.push({ label: 'Check for updates', enabled: update.canCheck, click: () => { setVisible(true); updater.check(); } });
+    }
+    return Menu.buildFromTemplate([
+      { label: 'Show Calluna overlay', click: () => setVisible(true) },
+      { label: 'Hide Calluna overlay', click: () => setVisible(false) },
+      { label: 'Stop current task', click: () => { const id = backend?.tasks.activeTaskId(); if (id) backend.tasks.cancel(id); } },
+      ...items,
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]);
+  }
+
+  function forwardUpdate(update) {
+    if (tray) {
+      tray.setContextMenu(trayMenu());
+      const notice = update.canRestart ? ` - update ${update.version} ready` : update.canDownload ? ` - update ${update.version} available` : '';
+      tray.setToolTip(`Calluna Companion${notice}`);
+    }
+    if (window && !window.isDestroyed()) window.webContents.send('update:state', update);
+  }
+
+  function createUpdates() {
+    if (!updater) {
+      updater = createUpdater({
+        currentVersion: app.getVersion ? app.getVersion() : '0.0.0',
+        disabled: options.loadAutoUpdater ? disabledReason({ app, resourcesPath: options.resourcesPath, ...options.updateEnvironment }) : 'unavailable',
+        loadAutoUpdater: options.loadAutoUpdater,
+        isBusy: () => Boolean(backend?.tasks.activeTaskId()),
+      });
+    }
+    updater.subscribe(forwardUpdate);
+  }
+
+  function createTray() {
+    if (tray) return tray;
+    const icon = nativeImage.createFromPath ? nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')) : nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip('Calluna Companion');
+    tray.setContextMenu(trayMenu());
+    tray.on('click', () => setVisible(!state.visible));
+    return tray;
+  }
+  async function listScreens(request) {
+    const size = normalizeCaptureRequest(request);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    return sources.slice(0, MAX_CAPTURE_SOURCES).map((source) => ({ id: String(source.id).slice(0, 256), name: String(source.name).slice(0, 160), displayId: String(source.display_id || '').slice(0, 64) }));
+  }
+
+  function registerIpc() {
+    const handle = (channel, fn) => ipcMain.handle(channel, (event, value) => {
+      if (!trustedSender(event, window, page)) throw new Error('untrusted sender');
+      return fn(value);
+    });
+    handle('overlay:get-state', () => ({ ...state }));
+    handle('overlay:set-visible', (value) => setVisible(value));
+    handle('screen:list', (request) => listScreens(request));
+    handle('task:submit', (text) => {
+      if (!backend) return { ok: false, message: 'The backend is not running.' };
+      try { return { ok: true, ...backend.pipeline.submit({ source: 'typed', text: String(text ?? '') }) }; }
+      catch (error) { return { ok: false, message: error.name === 'ProtocolError' ? error.message : 'That request failed.' }; }
+    });
+    handle('task:confirm', (value) => Boolean(backend?.tasks.confirm(String(value?.taskId), String(value?.confirmationId), value?.approve === true)));
+    handle('task:cancel', (taskId) => Boolean(backend?.tasks.cancel(String(taskId))));
+    handle('mode:set', (mode) => (backend && MODES.includes(mode) ? backend.store.setModeCeiling(mode) : null));
+    handle('backend:get-info', () => ({ running: Boolean(backend), mode: backend?.store.modeCeiling || 'Teach' }));
+    // No renderer values are read: each is a fixed action returning public state.
+    handle('update:get-state', () => updater?.snapshot() ?? null);
+    handle('update:check', () => updater?.check() ?? null);
+    handle('update:download', () => updater?.download() ?? null);
+    handle('update:later', () => updater?.later() ?? null);
+    handle('update:restart', () => updater?.restart() ?? null);
+  }
+
+  function forwardEvent(event) {
+    // A prompt nobody can see cannot be answered.
+    if (event.event === 'confirmation' && !state.visible) setVisible(true);
+    if (!window || window.isDestroyed()) return;
+    const preview = event.event === 'confirmation' ? backend.tasks.preview(event.taskId, event.data.confirmationId) : '';
+    window.webContents.send('task:event', preview ? { ...event, preview } : event);
+  }
+
+  async function startBackend() {
+    try {
+      if (!backend) {
+        backend = createBackend({
+          worker,
+          dataDir: options.dataDir || (app.getPath ? app.getPath('userData') : null),
+          openExternal: (url) => shell.openExternal(url),
+          highlight, clearHighlight,
+          beforeAct: () => window?.blur?.(),
+        });
+      }
+      backend.tasks.subscribe(forwardEvent);
+      await backend.start();
+    } catch (error) {
+      console.error('[calluna-desktop] backend failed to start:', error.message);
+      backend = null;
+    }
+  }
+
+  async function start() {
+    await app.whenReady();
+    worker.on('availability', (available) => { state.sidecar = worker.status(); state.sidecar.available = available; delete state.sidecar.script; delete state.sidecar.lastError; sendState(); });
+    worker.start();
+    state.sidecar = { available: Boolean(worker.status().available) };
+    createWindow();
+    createUpdates();
+    createTray();
+    registerIpc();
+    await startBackend();
+    setVisible(true);
+    updater.start();
+    globalShortcut?.register('CommandOrControl+Shift+Space', () => { setVisible(true); window.focus?.(); });
+    app.on('window-all-closed', (event) => event?.preventDefault?.());
+    app.on('before-quit', () => { updater.stop(); globalShortcut?.unregisterAll(); clearHighlight(); backend?.stop(); worker.stop(); if (tray) tray.destroy(); });
+    return { state: { ...state }, window, tray, backend };
+  }
+  return { start, setVisible, listScreens, registerIpc, highlight, clearHighlight, state, worker, get backend() { return backend; }, get updater() { return updater; }, get window() { return window; }, get tray() { return tray; } };
+}
+
+module.exports = { IPC_CHANNELS, BACKEND_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, trustedSender, createDesktopRuntime };

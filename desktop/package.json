@@ -1,0 +1,30 @@
+{
+  "name": "calluna-desktop",
+  "productName": "Calluna",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calluna desktop overlay and local Windows interaction worker",
+  "main": "app.js",
+  "license": "MIT",
+  "callunaRelease": {
+    "owner": "kaizez",
+    "repo": "calluna"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check-syntax.js",
+    "release:verify": "node scripts/verify-release.js",
+    "smoke": "electron . --smoke",
+    "dist:win": "electron-builder --win --x64 --config electron-builder.config.js --publish never",
+    "dist:win:zip": "electron-builder --win zip --x64 --config electron-builder.config.js --publish never"
+  },
+  "devDependencies": {
+    "electron": "^43.4.0",
+    "electron-builder": "^26.15.3"
+  },
+  "author": "Calluna",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

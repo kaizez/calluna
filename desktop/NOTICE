@@ -1,0 +1,7 @@
+Calluna Desktop includes code adapted from Nūs Desktop
+(https://github.com/potlakai/nus-desktop), Copyright (c) 2026 Pranav Desu,
+used under the MIT License. The full license text is in LICENSE-NUS.
+
+Adapted parts: the overlay and tray lifecycle (main.js), the PowerShell UI
+Automation sidecar and its Node wrapper (worker/), target highlighting and
+click verification, and the sensitive-field rule (backend/sensitive.js).
