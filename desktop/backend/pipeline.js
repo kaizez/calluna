@@ -3,7 +3,7 @@
 // The one entry point for every input lane. Typed overlay input, the loopback
 // API, and voice providers all call submit().
 const { ProtocolError, SOURCES, MAX_STEPS, validateStep, correlationId } = require('./protocol');
-const { classify } = require('./planner');
+const { classify, planCommonGoal } = require('./planner');
 
 function normalizeRequest(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ProtocolError('invalid_request', 'request must be an object');
@@ -39,6 +39,15 @@ function createPipeline(tasks, { planner = null, context = () => ({}) } = {}) {
     const text = input?.text;
     const request = normalizeRequest({ source, correlationId: id, text });
     if (!request.escalation) return tasks.submit(request);
+    const shortcut = planCommonGoal(text);
+    if (shortcut) {
+      try {
+        const validated = shortcut.map(validateStep);
+        return tasks.submit({ source, correlationId: id, steps: validated });
+      } catch (_) {
+        // Fall through to Hermes rather than weakening validation.
+      }
+    }
     if (!planner?.enabled) return { status: 'escalated', correlationId: id, ...request.escalation };
     try {
       const steps = await planner.plan(text, context());

@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const { EventEmitter } = require('node:events');
 const cp = require('node:child_process');
 
-const OPS = new Set(['fg', 'uia.list', 'uia.find', 'uia.frompoint', 'uia.focused', 'uia.invoke', 'uia.setvalue', 'win.list', 'win.focus', 'app.launch', 'browser.url', 'watch.start', 'watch.stop']);
+const OPS = new Set(['fg', 'uia.list', 'uia.find', 'uia.frompoint', 'uia.focused', 'uia.invoke', 'uia.setvalue', 'win.list', 'win.focus', 'win.close', 'app.launch', 'browser.url', 'watch.start', 'watch.stop']);
 const DEFAULT_TIMEOUT_MS = 3000;
 const MAX_TIMEOUT_MS = 15000;
 const MAX_NAME = 160;

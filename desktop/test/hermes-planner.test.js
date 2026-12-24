@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHermesPlanner, parsePlan } = require('../backend/hermes-planner');
 const { setup, ops } = require('./helpers/mock');
+const { planCommonGoal, classify } = require('../backend/planner');
 
 test('Hermes planner parses only the bounded JSON plan shape', () => {
   assert.deepEqual(parsePlan('{"steps":[{"capability":"open_app","arguments":{"app":"zen"}}]}'), [
@@ -11,6 +12,17 @@ test('Hermes planner parses only the bounded JSON plan shape', () => {
   assert.throws(() => parsePlan('{"steps":[]}'), /no executable/);
 });
 
+test('common messaging goals become bounded UI steps without bypassing validation', () => {
+  const steps = planCommonGoal('open whatsapp and text myself hi');
+  assert.deepEqual(steps.map((step) => step.capability), ['open_app', 'discover', 'click', 'type_text', 'click']);
+  assert.equal(steps[2].arguments.target, 'You');
+  assert.equal(steps[3].arguments.text, 'hi');
+  assert.equal(steps[4].arguments.target, 'Send');
+});
+
+test('close app is a first-class safe window capability', () => {
+  assert.deepEqual(classify('close whatsapp').steps, [{ capability: 'close_window', arguments: { app: 'whatsapp' } }]);
+});
 test('goal planning feeds validated steps into the normal task engine', async () => {
   const { backend, worker } = setup();
   const planner = createHermesPlanner({

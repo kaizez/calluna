@@ -73,6 +73,11 @@ function parseStep(raw) {
     const name = appName(m[1]);
     return readsAsProse(m[1], name) ? null : { capability: 'focus_window', arguments: { app: name } };
   }
+  m = s.match(/^(?:close|quit|exit)\s+(.+)$/i);
+  if (m) {
+    const name = appName(m[1]);
+    return readsAsProse(m[1], name) ? null : { capability: 'close_window', arguments: { app: name } };
+  }
   // An app qualifier is only read after a quoted target ('click "Sign in" in Edge'),
   // because control names such as "Sign in" contain the word "in".
   m = s.match(/^(?:click|press|tap|select)(?:\s+on)?\s+"([^"]+)"(?:\s+in\s+(.+))?$/i);
@@ -84,7 +89,7 @@ function parseStep(raw) {
   return null;
 }
 
-const ESCALATION_MESSAGE = 'That needs planning, which this version cannot do, so nothing was done. I can open, focus, go to a URL, click, type, or list controls; join commands with "then".';
+const ESCALATION_MESSAGE = 'That needs planning, which this version cannot do, so nothing was done. I can open, focus, close, go to a URL, click, type, or list controls; join commands with "then".';
 
 // Returns { kind: 'commands', steps } or { kind: 'escalation', code, message }.
 // One part that does not parse escalates the whole request, so none of it runs.
@@ -103,14 +108,45 @@ function plan(text) {
   return result.steps;
 }
 
+// Small, explicit goal shortcuts keep common messaging actions fast while the
+// Hermes planner handles genuinely open-ended goals. They still produce normal
+// bounded steps and pass through every existing confirmation/verification gate.
+function planCommonGoal(text) {
+  const raw = String(text || '').trim().replace(/[.!?]+$/, '');
+  let m = raw.match(/^open\s+(.+?)\s+and\s+(?:text|message)\s+myself\s+["“']?([^"”']+?)["”']?$/i);
+  if (m) {
+    const app = appName(m[1]);
+    return [
+      { capability: 'open_app', arguments: { app } },
+      { capability: 'discover', arguments: { app } },
+      { capability: 'click', arguments: { target: 'You', app } },
+      { capability: 'type_text', arguments: { text: m[2].trim(), target: 'message', app } },
+      { capability: 'click', arguments: { target: 'Send', app } },
+    ];
+  }
+  m = raw.match(/^open\s+(.+?)\s+and\s+(?:text|message|send\s+a\s+message\s+to)\s+(.+?)\s+to\s+say\s+["“']?([^"”']+?)["”']?$/i);
+  if (m) {
+    const app = appName(m[1]);
+    return [
+      { capability: 'open_app', arguments: { app } },
+      { capability: 'discover', arguments: { app } },
+      { capability: 'click', arguments: { target: unquote(m[2]), app } },
+      { capability: 'type_text', arguments: { text: m[3].trim(), target: 'message', app } },
+      { capability: 'click', arguments: { target: 'Send', app } },
+    ];
+  }
+  return null;
+}
+
 // Human-readable step summary that never includes typed text.
 function describeStep({ capability, arguments: args }) {
   if (capability === 'open_app') return `open ${args.app}`;
   if (capability === 'focus_window') return `focus ${args.app}`;
+  if (capability === 'close_window') return `close ${args.app}`;
   if (capability === 'navigate_url') return `go to ${new URL(args.url).host}`;
   if (capability === 'click') return `click "${args.target}"`;
   if (capability === 'type_text') return `type text (${args.text.length} characters)${args.target ? ` into "${args.target}"` : ''}`;
   return 'list controls';
 }
 
-module.exports = { classify, plan,parseStep, splitSteps, describeStep };
+module.exports = { classify, plan, planCommonGoal, parseStep, splitSteps, describeStep };

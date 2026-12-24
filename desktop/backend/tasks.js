@@ -149,6 +149,17 @@ function createTaskEngine({ store, executor, memory = null, timing = {}, now = D
       succeed(task, ctx, `${app} is in front.`, { evidence: 'foreground', app });
     },
 
+    async close_window(task, ctx, { app }) {
+      const win = await targetWindow(task, app);
+      emit(task, 'action', `Closing ${app}.`, { capability: 'close_window', app }, ctx.mode);
+      executor.beforeAct();
+      const reply = await executor.close(win.hwnd);
+      if (!reply.closed) throw new Blocked('close_failed', `I could not close ${app}.`);
+      const gone = await poll(task, limits.verifyMs, async () => !(await executor.windows()).some((candidate) => String(candidate.hwnd) === String(win.hwnd)));
+      if (!gone) fail(task, ctx, `${app} did not close, so I will not call it done.`);
+      succeed(task, ctx, `${app} is closed.`, { evidence: 'window_gone', app });
+    },
+
     async navigate_url(task, ctx, { url }) {
       const host = new URL(url).host;
       emit(task, 'action', `Opening ${host} in your browser.`, { capability: 'navigate_url', host }, ctx.mode);

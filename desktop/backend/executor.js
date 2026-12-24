@@ -34,6 +34,7 @@ function createExecutor({ worker, openExternal, highlight = () => {}, clearHighl
     },
     launch: (name) => ask('app.launch', { name }, 15000),
     focus: (hwnd) => ask('win.focus', { hwnd }),
+    close: (hwnd) => ask('win.close', { hwnd }),
     openUrl: (url) => openExternal(url),
     browserUrl: (hwnd) => ask('browser.url', { hwnd }, 5000),
     async controls(hwnd) { return (await ask('uia.list', { hwnd, max: 150 }, 5000)).elements || []; },

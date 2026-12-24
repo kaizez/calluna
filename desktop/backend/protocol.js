@@ -6,7 +6,7 @@ const { redactText } = require('./redact');
 const PROTOCOL_VERSION = 1;
 // semantic_click is accepted as an alias so the capability names of the earlier
 // Companion protocol keep working.
-const CAPABILITIES = Object.freeze(['open_app', 'focus_window', 'navigate_url', 'discover', 'click', 'semantic_click', 'type_text']);
+const CAPABILITIES = Object.freeze(['open_app', 'focus_window', 'close_window', 'navigate_url', 'discover', 'click', 'semantic_click', 'type_text']);
 const EVENT_TYPES = Object.freeze(['accepted', 'plan', 'confirmation', 'action', 'finding', 'verification', 'blocked', 'completed']);
 const TERMINAL_EVENTS = new Set(['blocked', 'completed']);
 const MODES = Object.freeze(['Teach', 'Hint', 'Auto']);
@@ -57,7 +57,7 @@ function validateStep(step) {
   const args = step.arguments ?? {};
   if (typeof args !== 'object' || Array.isArray(args)) throw new ProtocolError('invalid_arguments', 'arguments must be an object');
   const out = {};
-  if (capability === 'open_app' || capability === 'focus_window') out.app = cleanApp(args.app ?? args.name);
+  if (capability === 'open_app' || capability === 'focus_window' || capability === 'close_window') out.app = cleanApp(args.app ?? args.name);
   if (capability === 'navigate_url') out.url = cleanUrl(args.url);
   if (capability === 'click') out.target = cleanName(args.target ?? args.name, 'target');
   if (capability === 'type_text') {

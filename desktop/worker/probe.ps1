@@ -15,6 +15,7 @@ using System.Text;
 public static class CallunaWin {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
@@ -286,6 +287,7 @@ function Handle($req) {
     'fg' { return Get-Foreground $ignore }
     'win.list' { $w = List-Windows $ignore; return @{ windows=@($w) } }
     'win.focus' { return @{ focused=[bool](Focus-Window $hwnd) } }
+    'win.close' { return @{ closed=[bool][CallunaWin]::PostMessage([IntPtr]$hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) } }
     'app.launch' { return Launch-App $req.name }
     'browser.url' { return Browser-Url $hwnd }
     'uia.list' {
