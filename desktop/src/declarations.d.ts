@@ -1,7 +1,7 @@
 /// <reference types="@electron-forge/plugin-vite/forge-vite-env" />
 
 interface Window {
-  opensky: import('./shared/ipc').CallunaApi;
+  opensky: import('./shared/ipc').OpenSkyApi;
 }
 
 declare module '*.css';

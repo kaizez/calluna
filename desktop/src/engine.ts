@@ -28,8 +28,8 @@ export function engineCommand(): Command {
   if (app.isPackaged) {
     if (python) return { file: python, args: ['-m', 'opensky', 'engine'] };
     const file = windows
-      ? path.join(process.resourcesPath, 'calluna-engine', 'calluna-engine.exe')
-      : path.join(app.getPath('home'), '.local', 'bin', 'calluna');
+      ? path.join(process.resourcesPath, 'opensky-engine', 'opensky-engine.exe')
+      : path.join(app.getPath('home'), '.local', 'bin', 'opensky');
     return { file, args: ['engine'] };
   }
   const repo = path.resolve(app.getAppPath(), '..');

@@ -54,7 +54,7 @@ export interface Settings {
   ready: boolean;
 }
 
-export interface CallunaApi {
+export interface OpenSkyApi {
   request(type: EngineRequest, payload?: Payload): Promise<unknown>;
   command(type: EngineCommand, payload?: Payload): void;
   layout(mode: BarMode, height: number): void;

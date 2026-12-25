@@ -104,8 +104,7 @@ const handlers: Record<string, (event: EngineEvent) => void> = {
   },
   transcript: (event) => {
     const text = String(event.text ?? '');
-    if (mode === 'working' || mode === 'confirm')
-      note('you', text && `“${text}”`); // a change, said mid-task
+    if (mode === 'working' || mode === 'confirm') note('you', text && `“${text}”`); // a change, said mid-task
     else heard.textContent = text;
   },
   working: (event) => {
@@ -126,8 +125,7 @@ document.addEventListener('click', (event) => {
   const action = (event.target as HTMLElement).closest<HTMLElement>('[data-action]')?.dataset.action;
   if (action === 'settings') api.ui('settings:open');
   if (action === 'mic') {
-    if (listening)
-      api.command('voice.stop', { cancel: true }); // mute
+    if (listening) api.command('voice.stop', { cancel: true }); // mute
     else api.command('voice.start');
   }
   if (action === 'stop') api.command('task.stop');

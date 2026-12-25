@@ -7,15 +7,15 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { existsSync } from 'node:fs';
 
 // The Python engine, built by packaging/build_engine.ps1, ships beside the app.
-const engine = '../dist/calluna-engine';
+const engine = '../dist/opensky-engine';
 
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     name: 'Calluna',
-    executableName: 'calluna',
+    executableName: 'opensky',
     icon: './assets/icon',
-    extendInfo: { NSMicrophoneUsageDescription: 'Calluna listens for spoken commands when the microphone is enabled.' },
+    extendInfo: { NSMicrophoneUsageDescription: 'OpenSky listens for spoken commands when the microphone is enabled.' },
     // Packaging changes Electron's fuses and Info.plist, so local macOS builds need a new signature.
     osxSign: {
       identity: '-',

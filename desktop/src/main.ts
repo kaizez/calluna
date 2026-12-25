@@ -1,16 +1,4 @@
-import {
-  app,
-  BrowserWindow,
-  ipcMain,
-  Menu,
-  nativeImage,
-  screen,
-  session,
-  shell,
-  Tray,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
-} from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
@@ -130,16 +118,7 @@ function deliver(win: BrowserWindow | null, event: EngineEvent | Record<string, 
 function createOverlay(): void {
   const { bounds } = screen.getPrimaryDisplay();
   overlay = create(
-    {
-      ...bounds,
-      frame: false,
-      transparent: true,
-      focusable: false,
-      resizable: false,
-      skipTaskbar: true,
-      hasShadow: false,
-      enableLargerThanScreen: true,
-    },
+    { ...bounds, frame: false, transparent: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false, enableLargerThanScreen: true },
     'overlay',
   );
   overlay.setIgnoreMouseEvents(true);
@@ -156,26 +135,12 @@ const BEACON = { size: 40, top: 4 }; // a small dot, top middle of the screen, a
 
 function placeBeacon(): void {
   const area = screen.getPrimaryDisplay().workArea;
-  beacon?.setBounds({
-    width: BEACON.size,
-    height: BEACON.size,
-    x: Math.round(area.x + (area.width - BEACON.size) / 2),
-    y: area.y + BEACON.top,
-  });
+  beacon?.setBounds({ width: BEACON.size, height: BEACON.size, x: Math.round(area.x + (area.width - BEACON.size) / 2), y: area.y + BEACON.top });
 }
 
 function createBeacon(): void {
   beacon = create(
-    {
-      width: BEACON.size,
-      height: BEACON.size,
-      frame: false,
-      transparent: true,
-      focusable: false,
-      resizable: false,
-      skipTaskbar: true,
-      hasShadow: false,
-    },
+    { width: BEACON.size, height: BEACON.size, frame: false, transparent: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false },
     'beacon',
   );
   placeBeacon();
@@ -267,15 +232,7 @@ function openSettings(): void {
     return;
   }
   settings = create(
-    {
-      width: 880,
-      height: 680,
-      minWidth: 760,
-      minHeight: 560,
-      title: 'Calluna settings',
-      autoHideMenuBar: true,
-      backgroundColor: '#fbf8f1',
-    },
+    { width: 880, height: 680, minWidth: 760, minHeight: 560, title: 'Calluna settings', autoHideMenuBar: true, backgroundColor: '#fbf8f1' },
     'settings',
   );
   settings.once('ready-to-show', () => settings?.show());

@@ -2,10 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
-    />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:" />
     <title>Calluna settings</title>
   </head>
   <body class="settings-page">
@@ -70,24 +67,17 @@
         <label class="field">
           <span class="field__label">Microphone</span>
           <select id="microphone"></select>
-          <span class="field__help"
-            >Empty means your system default. If the chosen microphone is unplugged, Calluna falls back to the default.</span
-          >
+          <span class="field__help">Empty means your system default. If the chosen microphone is unplugged, Calluna falls back to the default.</span>
         </label>
         <label class="field">
           <span class="field__label">Shortcut that opens the bar</span>
           <input id="hotkey" class="shortcut" readonly autocomplete="off" />
-          <span class="field__help"
-            >Click the box, then press the keys you want. Press it again, or <kbd>Esc</kbd> twice, to stop a task. Use your mouse or
-            keyboard and Calluna pauses until you are done.</span
-          >
+          <span class="field__help">Click the box, then press the keys you want. Press it again, or <kbd>Esc</kbd> twice, to stop a task. Use your mouse or keyboard and Calluna pauses until you are done.</span>
         </label>
 
         <h2 class="behaviour">Voice</h2>
         <label class="check"><input id="speak_captions" type="checkbox" /> Say captions out loud</label>
-        <p class="field__help" id="speak_missing" hidden>
-          Install the voice first: <code>pip install "calluna[speak]"</code>, then restart Calluna.
-        </p>
+        <p class="field__help" id="speak_missing" hidden>Install the voice first: <code>pip install "opensky[speak]"</code>, then restart Calluna.</p>
         <fieldset class="voices">
           <legend class="field__label">Click a name to hear it</legend>
           <div class="voices__list"></div>
@@ -96,13 +86,7 @@
         <h2 class="behaviour">Your instructions</h2>
         <label class="field">
           <span class="field__label">Rules Calluna follows on every task</span>
-          <textarea
-            id="instructions"
-            rows="4"
-            maxlength="4000"
-            spellcheck="true"
-            placeholder="For example: answer in Hindi. Use Chrome for anything on the web."
-          ></textarea>
+          <textarea id="instructions" rows="4" maxlength="4000" spellcheck="true" placeholder="For example: answer in Hindi. Use Chrome for anything on the web."></textarea>
         </label>
         <div class="memory">
           <span class="field__help">Calluna remembers the conversation until you start a new one.</span>

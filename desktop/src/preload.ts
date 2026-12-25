@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { CHANNELS, type CallunaApi, type EngineEvent } from './shared/ipc';
+import { CHANNELS, type EngineEvent, type OpenSkyApi } from './shared/ipc';
 
-const api: CallunaApi = {
+const api: OpenSkyApi = {
   request: (type, payload = {}) => ipcRenderer.invoke(CHANNELS.request, type, payload),
   command: (type, payload = {}) => ipcRenderer.send(CHANNELS.command, type, payload),
   layout: (mode, height) => ipcRenderer.send(CHANNELS.layout, mode, height),

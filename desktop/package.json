@@ -1,7 +1,7 @@
 {
   "name": "calluna-desktop",
   "productName": "Calluna",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Tell your computer what to do. Calluna sees the screen and clicks, types and points for you.",
   "keywords": [
@@ -12,7 +12,7 @@
   ],
   "license": "MIT",
   "author": {
-    "name": "Calluna contributors"
+    "name": "OpenSky contributors"
   },
   "main": ".vite/build/main.cjs",
   "scripts": {
@@ -46,5 +46,5 @@
   "dependencies": {
     "electron-squirrel-startup": "^1.0.1"
   },
-  "homepage": "https://github.com/kaizez/calluna"
+  "homepage": "https://abhishek764.github.io/opensky/"
 }
