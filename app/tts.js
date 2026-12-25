@@ -2,7 +2,11 @@
 // voice pack is installed. Either only reads the final reply aloud. It never
 // starts, changes or confirms an action.
 const kokoro = require("./kokoro");
+const { power } = require("./speech");
 const limit = 400;
+// Talking over a reply: this much louder than the reply itself sounds in the
+// microphone, for about 0.3 seconds. The first 0.8 seconds measure that echo.
+const over = { least: 1200 ** 2, times: 4, blocks: 15, measure: 40 };
 // While Opensky talks, the AI hears silence, so it can't answer itself. The
 // tail lets the room go quiet.
 const tail = 500;
@@ -128,8 +132,16 @@ function pieces(text, size = 160) {
 }
 
 class Speaker {
-  constructor({ send, now = () => performance.now(), generate, wait = 20000 }) {
+  constructor({
+    send,
+    now = () => performance.now(),
+    generate,
+    wait = 20000,
+    changed = () => {},
+  }) {
     this.send = send;
+    this.changed = changed;
+    this.speaking = false;
     this.now = now;
     this.generate = generate;
     this.wait = wait;
@@ -141,6 +153,9 @@ class Speaker {
     const words = speakable(text);
     if (!words) return;
     const id = ++this.id;
+    this.echo = this.measured = this.loud = 0;
+    this.playing = false;
+    this.mark(true);
     if (speaker === undefined || !this.generate)
       return this.system(id, words, language, voice);
     // Deaf from now on, so nothing new starts while the sound is being made.
@@ -150,6 +165,7 @@ class Speaker {
   system(id, words, language, voice) {
     // Some voices never say that they finished. Don't stay deaf for good.
     this.until = this.now() + 3000 + words.length * 120;
+    this.playing = true;
     this.send({ id, text: words, language, ...(voice && { voice }) });
   }
   async natural(id, words, language, voice, speaker) {
@@ -176,6 +192,7 @@ class Speaker {
       // so leave room for a speaker that is slow to wake.
       slack += length / 2;
       this.until = ends + slack + (more ? this.wait : 5000);
+      this.playing = true;
       this.send({ id, audio: sound.samples, rate: sound.rate, more });
     }
   }
@@ -189,6 +206,25 @@ class Speaker {
   }
   hushed() {
     this.until = Math.min(this.until, this.now() + tail);
+    this.mark(false);
+  }
+  mark(speaking) {
+    if (speaking === this.speaking) return;
+    this.speaking = speaking;
+    this.changed(speaking);
+  }
+  // Whether this microphone sound is somebody talking over the reply.
+  interrupts(bytes) {
+    if (!this.speaking || this.now() >= this.until) return false;
+    const level = power(Buffer.from(bytes));
+    if (this.playing && this.measured < over.measure) {
+      this.measured++;
+      this.echo = Math.max(this.echo, level);
+      return false;
+    }
+    const limit = Math.max(over.least, this.echo * over.times);
+    this.loud = level > limit ? this.loud + 1 : 0;
+    return this.loud >= over.blocks;
   }
   // Microphone sound, or the same length of silence while Opensky talks.
   filter(bytes) {

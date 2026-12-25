@@ -3,6 +3,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { setImmediate: tick } = require("node:timers/promises");
 const { translate } = require("../app/i18n");
 
 // The real bar script with just enough of a page around it.
@@ -46,6 +47,9 @@ function loadBar(options = {}) {
       setAttribute: (name, value) => (attributes[name] = value),
       getAttribute: (name) => attributes[name],
       removeAttribute: (name) => delete attributes[name],
+      addEventListener() {},
+      contains: () => false,
+      querySelectorAll: () => [],
       matches: () => false,
       querySelector() {
         return this.children.find((c) => c?.id?.startsWith?.(".prog"))
@@ -140,8 +144,33 @@ function loadBar(options = {}) {
       sandbox.closeSheet();
     },
   };
-  const source = fs.readFileSync(path.join(__dirname, "../app/bar.js"), "utf8");
-  vm.runInNewContext(source, sandbox, { filename: "bar.js" });
+  const read = (file) =>
+    fs.readFileSync(path.join(__dirname, "../app", file), "utf8");
+  if (options.settings) {
+    delete sandbox.openSettings;
+    delete sandbox.closeSettings;
+    const group = (label, ...nodes) =>
+      h("div", null, h("span", null), label, ...nodes.filter(Boolean));
+    Object.assign(sandbox, {
+      window: { addEventListener() {}, removeEventListener() {} },
+      setPlatform() {},
+      setUiLanguage() {},
+      toggles: (title) => group(title),
+      row: (title, detail, right) => group(title, right),
+      opens: (title) => group(title),
+      segments: (title) => group(title),
+      tip: (value) => group(value),
+      round: () => h("button"),
+    });
+  }
+  if (options.settings)
+    // The search field or title that a new page gives the keyboard.
+    get("settings").querySelector = (selector) =>
+      selector.startsWith("input") ? { focus() {} } : null;
+  vm.createContext(sandbox);
+  vm.runInContext(read("bar.js"), sandbox, { filename: "bar.js" });
+  if (options.settings)
+    vm.runInContext(read("settings.js"), sandbox, { filename: "settings.js" });
   if (options.platform) {
     sandbox.platform = options.platform;
     vm.runInContext("prefs = { platform }", sandbox);
@@ -1137,7 +1166,7 @@ test("Carry on with no transcript resumes the same live microphone", async (t) =
   get("stop").onclick();
   await ui("reset");
   processors[0].port.onmessage({ data });
-  assert.deepEqual(sent, [["audio", data], ["stop"]]);
+  assert.deepEqual(sent, [["audio", data], ["pause"]]);
   assert.equal(track.stop.mock.callCount(), 1);
 });
 
@@ -1214,4 +1243,88 @@ test("pointing at the bar shows Settings without moving the microphone", async (
   get("prompt").value = "scroll down";
   get("prompt").oninput();
   assert.equal(bar.style.width, "320px");
+});
+
+test("Pause, Stop speaking and End session are separate controls", async () => {
+  const { ui, get, sent, text } = loadBar();
+  await ui("busy", true);
+  await ui("status", "Thinking");
+  assert.equal(get("stop").title, "Pause");
+  assert.equal(get("end").hidden, false);
+  assert.equal(get("hush").hidden, true);
+  get("stop").onclick();
+  assert.deepEqual(sent.splice(0), [["pause"]]);
+  await ui("reset");
+  await ui("held", true);
+  assert.equal(text("words"), "Paused");
+  assert.equal(get("carry").textContent, "Resume");
+  assert.equal(get("end").hidden, false);
+  get("carry").onclick();
+  get("end").onclick();
+  assert.deepEqual(sent.splice(0), [["next", "resume"], ["end"]]);
+  await ui("held", false);
+  await ui("ended");
+  assert.equal(get("end").hidden, true);
+  await ui("speaking", true);
+  assert.equal(get("hush").hidden, false);
+  get("hush").onclick();
+  assert.deepEqual(sent.splice(0), [["hush"]]);
+  assert.equal(get("hush").hidden, true);
+});
+
+test("the Voice button opens the panel, where Bella can be chosen", async () => {
+  const speech = {
+    on: true,
+    provider: "kokoro",
+    voice: "af_heart",
+    voices: ["af_bella", "af_heart"],
+    computerVoice: "",
+    computerVoices: [],
+    state: "missing",
+    percent: 0,
+    failed: false,
+    megabytes: 354,
+  };
+  const prefs = {
+    platform: "win32",
+    locale: "en",
+    language: "en",
+    voice: true,
+    speech,
+  };
+  const invoked = [];
+  const { get, text } = loadBar({
+    settings: true,
+    invoke: async (name, ...args) => {
+      invoked.push([name, ...args]);
+      if (name === "voicePreview") return true;
+      if (name === "set") speech.voice = args[1];
+      return prefs;
+    },
+  });
+  await tick();
+  assert.equal(get("reply-voice").hidden, false);
+  get("reply-voice").onclick();
+  assert.equal(get("settings").hidden, false);
+  assert.match(text("settings"), /Reply voice/);
+  assert.match(text("settings"), /Kokoro voice pack is not installed/);
+  const find = (node, test) =>
+    test(node)
+      ? node
+      : node.children
+          ?.filter((child) => typeof child !== "string")
+          .map((child) => find(child, test))
+          .find(Boolean);
+  const pick = find(get("settings"), (node) => node.id === "select.find");
+  assert.match(text("settings"), /Bella \(af_bella\)/);
+  pick.value = "af_bella";
+  pick.onchange();
+  await tick();
+  assert.deepEqual(invoked.at(-1), ["set", "kokoroVoice", "af_bella"]);
+  const button = (label) =>
+    find(get("settings"), (node) => node.onclick && node.children[0] === label);
+  button("Play preview").onclick();
+  await tick();
+  assert.deepEqual(invoked.at(-1), ["voicePreview"]);
+  assert.ok(!invoked.some(([name]) => name === "command"));
 });

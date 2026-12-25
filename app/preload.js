@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld("sky", {
         "spoke",
         "voices",
         "drawn",
+        "pause",
+        "end",
+        "hush",
       ].includes(name)
     )
       ipc.send(name, ...args);
@@ -37,6 +40,8 @@ contextBridge.exposeInMainWorld("sky", {
         "checkUpdates",
         "openLink",
         "openSetup",
+        "voiceSetup",
+        "voicePreview",
       ].includes(name)
     )
       return ipc.invoke(name, ...args);

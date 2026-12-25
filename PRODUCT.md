@@ -372,7 +372,7 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 | Listening | It opens, or you press the microphone | You stop talking or start typing |
 | Working | It’s doing what you asked | It’s done, has a question or is stopped |
 | Asking | The next step could cost you something | You answer, or 24 seconds pass |
-| Paused | You typed, or opened the bar, while it worked | **Carry on** or Stop. To ask for something else, type it or open the bar again |
+| Paused | You pressed **Pause**, or you typed or opened the bar while it worked | **Resume** or **Carry on**, or **End session**. To ask for something else, type it |
 | Recording | You asked it to record the screen | Time’s up or Stop |
 | Done | It worked and there’s nothing to add | 2 seconds later |
 | Reply | There’s an answer to read | You ask something else or choose **Close** to clear the finished reply and hide the bar |
@@ -381,7 +381,7 @@ Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> (<kbd>⌃</kbd> <kbd>Space</kbd> on a M
 
 | Rule | What must stay true |
 | --- | --- |
-| **BAR-1** | Pointing at the idle bar reveals Settings without moving the microphone. Typing widens it. **Stop** is in the same place whenever Opensky is listening, working, recording or waiting. |
+| **BAR-1** | Pointing at the idle bar reveals Settings without moving the microphone. Typing widens it. **Pause** is in the same place whenever Opensky is listening, working or waiting, with **End session** beside it. While it records or learns a workflow, that place holds **Stop**. **Voice** on the idle bar opens the reply voice panel, and **Stop speaking** shows while a reply is being made or read. |
 | **BAR-2** | The bar says what it’s doing, but never shows the words it’s typing. |
 | **BAR-3** | It gives the keyboard back to the window you came from before it acts there. Opening it from its icon in the Windows taskbar, or while Start is open, gives it to the window you used before that. An AI’s text never goes to the taskbar, because that opens Windows Search. A Mac brings Opensky forward when you click the bar or start Opensky, so Opensky brings your app forward again, also when you hide the bar after a click. On Windows, the bar can take a moment to notice it lost focus. Opensky waits briefly for the bar and Windows to agree. If you return to the bar or another window gets the keyboard, it pauses. |
 | **BAR-4** | It stays visible while your words become text. It hides for a screen capture or a click below it, then comes back, even if you interrupt with a new request. The bar returns without taking the keyboard while a local vision model studies a picture. For other foreground pictures and close-ups it comes back if the model is still thinking after 600 ms. It hides again before another picture or an action. A click back in the bar pauses the task. Opensky still checks the target against the original picture. If you hid the bar, it stays hidden. |
@@ -433,11 +433,11 @@ On Linux, setup checks for Whisper on this computer. It checks again when you re
 
 When detecting the start of a local request, Opensky limits how much a short noise like a key tap counts. The audio itself stays the same. If the bundled Whisper takes 300 ms or more to warm up or transcribe a clip, Opensky skips word previews until it sees a faster result. A preview still running when you pause gives way to your final words. On a slow warm-up, slow reading or timeout, the bundled recognizer processes less padding on the next short command. It still receives the whole clip. Opensky never resends a timed-out clip.
 
-**Spoken replies.** Opensky reads its final reply aloud with a voice on your computer. On Windows you can install [Kokoro](docs/kokoro.md), a more natural voice, by typing `kaori voice install`. `kaori voice provider` and `kaori voice NAME` choose who reads, and `kaori speech off` turns it off.
+**Spoken replies.** Opensky reads its final reply aloud with a voice on your computer. On Windows you can install [Kokoro](docs/kokoro.md), a more natural voice, by typing `kaori voice install`. `kaori voice provider` and `kaori voice NAME` choose who reads, and `kaori speech off` turns it off. **Voice** on the bar, or **Settings → Voice → Reply voice**, does the same with buttons: choose Kokoro (**Bella** by default) or this computer’s voice, see whether the voice pack is installed, set it up and play a fixed preview. Press **Stop speaking**, or simply talk over the reply, to cut it off. The request and what Opensky knows about it stay.
 
 **Which language you speak.** On **Automatic**, Opensky expects the language you spoke last, and at first the language of your computer. If a sentence sounds like another one, Opensky reads it again in that language. A short request can sound like almost any language: the small speech model takes “Abre Chrome” for Polish. So the languages your computer is set to count for more. Words that are common on a computer, such as “tab” and “browser”, help in English, Arabic, Hindi, Japanese and Korean, each only in its own language. [The results](docs/fast-voice.md#how-well-it-hears) are in the voice guide.
 
-**Stopping by voice.** When Whisper turns your speech into text locally, say “Stop” or “Stop listening” on its own. Opensky waits for the end of the sentence so you can still say “Stop the video”. During a spoken approval, “Stop” declines that action. Press **Stop** to end the session immediately, including when the AI hears you directly or speech recognition misses a word.
+**Stopping by voice.** When Whisper turns your speech into text locally, say “Stop” or “Stop listening” on its own. Opensky waits for the end of the sentence so you can still say “Stop the video”. During a spoken approval, “Stop” declines that action. Press **End session** to end it immediately, including when the AI hears you directly or speech recognition misses a word.
 
 ### Rules
 
@@ -458,7 +458,8 @@ When detecting the start of a local request, Opensky limits how much a short noi
 | **VOICE-13** | When speech is turned into text on your computer, only recognized words interrupt a request that’s under way. No new step starts until it’s clear whether a sound was speech. If that can’t be found out, the request stops and the bar says why. **Stop** and Esc never wait for that. |
 | **VOICE-14** | On **Automatic**, you can change languages from one request to the next. The languages your computer is set to only decide when it isn’t clear which one you spoke. A language chosen in Settings is always the one that’s used. |
 | **VOICE-15** | A spoken reply is read once, by one voice on your computer. Its words are never sent to a speech service. The microphone is muted while it plays, and anything new cuts it short, including one that’s still being made. A spoken reply never starts, changes or confirms an action. |
-| **VOICE-16** | The Kokoro voice is downloaded only when you type the command, from one pinned source, and each file is checked before use. Until it’s installed Opensky says so and uses the computer’s voice. Starting Opensky never downloads or loads it. |
+| **VOICE-17** | **Stop speaking**, or clearly talking over a reply, cuts off only the sound. The microphone stays muted for half a second more, so Opensky doesn’t hear itself. Nothing is asked, repeated or forgotten. The preview in the voice panel is a fixed sentence, read on this computer, that never reaches an AI. |
+| **VOICE-16** | The Kokoro voice is downloaded only when you type the command or press **Set up Kokoro**, which names where it comes from. It comes from one pinned source, and each file is checked before use. Until it’s installed Opensky says so and uses the computer’s voice. Starting Opensky never downloads or loads it. |
 
 ### Screens
 
@@ -733,21 +734,26 @@ You never have to fight Opensky for your computer.
 
 | You do this | Opensky does this |
 | --- | --- |
-| Press **Stop**, or <kbd>Esc</kbd> | Stops everything: the task, the microphone and sharing |
+| Press **Pause** on the bar | Stops input, the microphone and sharing, and keeps the request and its steps. **Resume** looks at the screen and carries on |
+| Press **End session**, or <kbd>Esc</kbd> | Stops everything and drops the request. **End session** also says that the context is cleared |
 | Press <kbd>Esc</kbd> again within a second | Hides the bar |
 | Type in another app | Voice can keep working on Mac and Windows when Opensky can tell the windows apart. A conflicting step pauses |
 | Open the bar while it works | Pauses. **Carry on** continues |
+| Press **Stop speaking**, or talk over a reply | Cuts off the sound. Nothing else changes |
 | Click the bar while it only listens, or while you speak | Nothing. It gives the keyboard back when you speak or when your request starts, unless you typed in it |
 | Move your mouse | Nothing. On Linux it waits for the mouse to rest before a click or a scroll, and pauses if you move it during one |
-| Choose **Stop** in the menu bar or tray | The same as Stop, even when the bar is hidden |
+| Choose **Stop** in the menu bar or tray | Stops everything, even when the bar is hidden |
 | Run `opensky --stop` | The same, for a shortcut on Linux |
+
+**Long requests.** If an AI in a Gemini Live conversation ends its turn while a WhatsApp message you asked to send clearly isn’t sent, Opensky asks the same conversation to go on, with a new picture: at most twice for each stage and four times in all. It doesn’t after a question, a “no” or once **Send** was used. If the message still can’t be confirmed, Opensky says so instead of **Done**. A named target looks up to three times before it reports that a control is missing. After opening an app, Opensky tells apart one that’s in front, one that has a window elsewhere and one with no window yet.
 
 ### Rules
 
 | Rule | What must stay true |
 | --- | --- |
-| **STOP-1** | After Stop, nothing more is clicked or typed. Work that was still waiting is thrown away. |
-| **STOP-2** | Stop also ends the microphone, screen sharing and the connection to the AI. |
+| **STOP-1** | After Stop, Pause or End session, nothing more is clicked or typed. Work that was still waiting is thrown away. |
+| **STOP-2** | Stop, Pause and End session also end the microphone, screen sharing and the connection to the AI. |
+| **STOP-8** | Pause keeps the goal, the steps so far and, with Gemini Live, the conversation when no turn was part way through. A click or key already on its way is finished, and nothing after it is sent. After **Resume**, the same text isn’t typed again and **Send** isn’t used a second time. A local command is never replayed. |
 | **STOP-3** | A late answer from an AI can’t start anything again. A request that reaches a closed connection can’t take a new picture or replace the last reply. |
 | **STOP-4** | Stop can’t undo a click that already reached an app, and Opensky doesn’t pretend that it can. |
 | **STOP-5** | **Carry on** looks at the screen before resuming a request, because part of the work may be done already. If no words came through yet and the microphone is still on, the bar returns to **Listening** with the same microphone. |

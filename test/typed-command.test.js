@@ -1121,7 +1121,7 @@ test("one voice reads a reply: Kokoro when installed, else the computer’s", as
     await new Promise(setImmediate);
   };
   await reply();
-  assert.deepEqual(made, [["Opened Jellyfin.", 3]]);
+  assert.deepEqual(made, [["Opened Jellyfin.", 2]]);
   assert.equal(spoken.length, 1);
   assert.ok(spoken[0].audio && !spoken[0].text);
   installed = false;
@@ -1146,4 +1146,176 @@ test("annotation commands stay on this computer", async (t) => {
   await command({}, "pin this");
   assert.match(command.last().text, /next annotation/);
   assert.deepEqual(asked, []);
+});
+
+// A request that stays under way until the test ends it.
+function pausable(t, options = {}, driver = {}) {
+  const seen = {
+    asked: [],
+    audio: [],
+    clients: 0,
+    paused: 0,
+    closed: 0,
+    ui: [],
+  };
+  class Client {
+    constructor(_, callbacks) {
+      seen.client = callbacks;
+      seen.clients++;
+    }
+    async ask(text) {
+      seen.asked.push(text);
+      seen.client.status("Thinking…");
+    }
+    audio(bytes) {
+      seen.audio.push(bytes);
+    }
+    pause() {
+      seen.paused++;
+    }
+    interrupt() {}
+    close() {
+      seen.closed++;
+    }
+  }
+  const command = loadCommand(
+    t,
+    Client,
+    driver,
+    () => ({ x: 0, y: 0 }),
+    options,
+  );
+  const { webContents } = command.bar;
+  const send = webContents.send;
+  webContents.send = (channel, name, data) => {
+    seen.ui.push([name, data]);
+    send(channel, name, data);
+  };
+  const emit = (channel, ...args) =>
+    require("electron").ipcMain.emit(
+      channel,
+      { sender: webContents, senderFrame: webContents.mainFrame },
+      ...args,
+    );
+  t.after(() => emit("stop"));
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+  };
+  return { command, seen, emit, settle };
+}
+
+test("Pause keeps the request, and Resume carries it on", async (t) => {
+  const { command, seen, emit, settle } = pausable(t);
+  await command({}, "open WhatsApp and text myself hello");
+  emit("pause");
+  assert.equal(seen.paused, 1);
+  assert.equal(seen.closed, 0);
+  assert.deepEqual(
+    seen.ui.filter(([name]) => name === "held"),
+    [["held", true]],
+  );
+  // Nothing is heard or asked while paused.
+  emit("audio", Buffer.alloc(960));
+  await settle();
+  assert.equal(seen.audio.length, 0);
+  assert.equal(seen.asked.length, 1);
+  emit("next", "resume");
+  await settle();
+  assert.equal(seen.clients, 1);
+  assert.match(seen.asked[1], /^Carry on with this request that was paused/);
+  assert.match(seen.asked[1], /text myself hello/);
+  emit("next", "resume");
+  await settle();
+  assert.equal(seen.asked.length, 2, "a second press resumes nothing");
+});
+
+test("End session stops everything and clears the request", async (t) => {
+  const { command, seen, emit, settle } = pausable(t);
+  await command({}, "open WhatsApp and text myself hello");
+  emit("pause");
+  emit("end");
+  assert.equal(seen.closed, 1);
+  assert.equal(command.last().text, "Session ended. Context cleared.");
+  assert.ok(seen.ui.some(([name]) => name === "ended"));
+  emit("next", "resume");
+  await settle();
+  assert.equal(seen.asked.length, 1);
+  await command({}, "open Jellyfin");
+  assert.equal(seen.clients, 2);
+});
+
+test("Pause lets the key under way finish and sends nothing after it", async (t) => {
+  const pressed = [];
+  let emit;
+  const made = pausable(
+    t,
+    { platform: "linux" },
+    {
+      typing: () => false,
+      press: async (key) => {
+        pressed.push("down " + key);
+        emit("pause");
+        await new Promise(setImmediate);
+        pressed.push("up " + key);
+      },
+    },
+  );
+  emit = made.emit;
+  const { command, seen, settle } = made;
+  await command({}, "move around");
+  await assert.rejects(
+    seen.client.act(
+      [
+        { action: "press", text: "down" },
+        { action: "press", text: "up" },
+      ],
+      true,
+    ),
+  );
+  await settle();
+  assert.deepEqual(pressed, ["down down", "up down"]);
+});
+
+test("talking over a reply hushes it and starts nothing", async (t) => {
+  const { command, seen, emit, settle } = pausable(t);
+  await command({}, "open Jellyfin");
+  seen.client.done("Here is a long answer about your files.");
+  command.bar.listen();
+  const loud = Buffer.from(new Int16Array(480).fill(9000).buffer);
+  const quiet = Buffer.alloc(960);
+  for (let i = 0; i < 40; i++) emit("audio", quiet);
+  for (let i = 0; i < 20; i++) emit("audio", loud);
+  await settle();
+  assert.ok(seen.ui.some(([name]) => name === "hush"));
+  assert.deepEqual(
+    seen.ui.filter(([name]) => name === "speaking").map(([, on]) => on),
+    [true, false],
+  );
+  assert.ok(seen.audio.every((bytes) => bytes.every((byte) => !byte)));
+  assert.equal(seen.asked.length, 1);
+  assert.equal(seen.closed, 0);
+});
+
+test("a message that was never sent is not reported as done", async (t) => {
+  const spoken = [];
+  const { command, seen } = pausable(t, {
+    spoke: (speech) => spoken.push(speech),
+  });
+  await command({}, "send Sam a WhatsApp saying hi");
+  seen.client.done("Done");
+  assert.match(command.last().text, /^Couldn’t confirm the message was sent/);
+  assert.deepEqual(spoken, []);
+});
+
+test("a pause that was left behind doesn’t block the next one", async (t) => {
+  const { command, seen, emit } = pausable(t);
+  await command({}, "open Jellyfin");
+  emit("pause");
+  await command({}, "what is in Jellyfin now");
+  emit("pause");
+  assert.equal(seen.paused, 2);
+  assert.deepEqual(
+    seen.ui.filter(([name]) => name === "held").map(([, on]) => on),
+    [true, false, true],
+  );
 });

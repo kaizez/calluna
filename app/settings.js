@@ -29,6 +29,21 @@ const languageName = (id) => {
   const entry = prefs.languages.find((l) => l.id === id);
   return entry?.native || entry?.label || tr("Automatic");
 };
+// “af_bella” reads as “Bella (af_bella)”.
+const voiceName = (id) =>
+  id.slice(3).replace(/^\w/, (c) => c.toUpperCase()) + " (" + id + ")";
+function packStatus({ state, percent, failed }) {
+  if (state === "ready") return tr("Kokoro voice pack is installed.");
+  if (state === "downloading")
+    return tr("Downloading the voice pack: {percent}%", { percent });
+  if (state === "unsupported")
+    return tr("Kokoro is only available in Opensky for Windows.");
+  return failed
+    ? tr("The download failed. Set it up again to carry on.")
+    : tr(
+        "Kokoro voice pack is not installed. This computer’s voice reads until it is.",
+      );
+}
 const askNames = {
   matters: "Moving, sending, buying, deleting",
   all: "Every click and keystroke",
@@ -408,6 +423,15 @@ const pages = {
         attempt((on) => set("voice", on)),
       ),
       section("language", tr("Language"), languageName(prefs.language)),
+      section(
+        "speech",
+        tr("Reply voice"),
+        !prefs.speech.on
+          ? tr("Off")
+          : prefs.speech.provider === "kokoro"
+            ? "Kokoro, " + voiceName(prefs.speech.voice)
+            : tr("This computer’s voice"),
+      ),
       prefs.voice &&
         toggles(
           tr("Start listening when Opensky opens"),
@@ -425,6 +449,81 @@ const pages = {
           attempt((on) => set("autoListen", on)),
         ),
       hearing(),
+    ];
+  },
+  speech() {
+    const speech = prefs.speech;
+    const natural = speech.provider === "kokoro";
+    const list = natural
+      ? speech.voices.map((name) => [name, voiceName(name)])
+      : [
+          ["", tr("Automatic")],
+          ...speech.computerVoices.map((name) => [name, name]),
+        ];
+    const current = natural ? speech.voice : speech.computerVoice;
+    const pick = h(
+      "select.find",
+      { "aria-label": tr("Voice"), "data-voice": true },
+      ...list.map(([value, text]) =>
+        h("option", { value, selected: value === current }, text),
+      ),
+    );
+    pick.onchange = () =>
+      quietly((value) => set(natural ? "kokoroVoice" : "speakVoice", value))(
+        pick.value,
+      );
+    return [
+      toggles(
+        tr("Read replies aloud"),
+        tr("Made on {computer}", { computer: here() }),
+        speech.on,
+        attempt((on) => set("speakReplies", on)),
+      ),
+      row(
+        tr("Read by"),
+        "",
+        segments(
+          tr("Read by"),
+          [
+            ["kokoro", "Kokoro"],
+            ["windows", tr("This computer")],
+          ],
+          speech.provider,
+          attempt((value) => set("voiceProvider", value)),
+        ),
+      ),
+      pick,
+      natural && tip(packStatus(speech)),
+      natural &&
+        ["missing", "downloading"].includes(speech.state) &&
+        two(
+          btn(
+            "sec",
+            speech.state === "missing"
+              ? tr("Set up Kokoro ({size} MB from huggingface.co)", {
+                  size: speech.megabytes,
+                })
+              : tr("Cancel download"),
+            quietly(async () =>
+              applyPrefs(
+                await sky.invoke(
+                  "voiceSetup",
+                  speech.state === "missing" ? "install" : "cancel",
+                ),
+              ),
+            ),
+          ),
+        ),
+      two(
+        btn(
+          "pri",
+          tr("Play preview"),
+          quietly(async () => {
+            if (!(await sky.invoke("voicePreview")))
+              throw Error("Wait until Opensky is done.");
+          }),
+        ),
+      ),
     ];
   },
   language() {
@@ -720,6 +819,7 @@ const titles = {
   switch: ["Switch AI", "ai"],
   voice: ["Voice", "main"],
   language: ["Language", "voice"],
+  speech: ["Reply voice", "voice"],
   ask: ["Ask before", "main"],
   access: ["Access", "main"],
   checks: ["Computer check", "access"],
@@ -950,7 +1050,11 @@ function leaveSettings() {
 }
 window.addEventListener("blur", leaveSettings);
 panel.addEventListener("pointerdown", ({ target }) => {
-  if (!$("settings").contains(target) && !$("gear").contains(target))
+  if (
+    !$("settings").contains(target) &&
+    !$("gear").contains(target) &&
+    !$("reply-voice").contains(target)
+  )
     leaveSettings();
 });
 sky

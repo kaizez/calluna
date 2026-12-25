@@ -665,7 +665,7 @@ class Guard {
   // then goes the way of any other click, with its checks and questions.
   async aim(capture, [step, ...rest], dispatch, check) {
     const name = step.text;
-    const found = await semantic.discover(this, name);
+    const found = await semantic.settle(this, name);
     check();
     if (capture !== this.capture || capture.observation !== this.observation)
       stale();

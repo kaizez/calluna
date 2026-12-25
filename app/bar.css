@@ -79,8 +79,15 @@
   opacity: 1;
   width: 30px;
 }
-#carry {
+#carry,
+#hush,
+#reply-voice {
+  flex: none;
   white-space: nowrap;
+}
+#reply-voice,
+#hush {
+  padding: 4px 8px;
 }
 
 #sheet,

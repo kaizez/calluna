@@ -474,6 +474,14 @@ class Gemini {
         return;
       }
       if (turn.pending) return;
+      // It ended although the request clearly isn't finished. Ask the same
+      // conversation to go on, with a new picture.
+      const more =
+        turn.rounds &&
+        !turn.builtin &&
+        !turn.target &&
+        this.carryOn?.(finalReply(turn).trim());
+      if (more) return this.goOn(turn, more);
       turn.controller.abort();
       this.turn = null;
       clearTimeout(this.timer);
@@ -487,6 +495,37 @@ class Gemini {
       } else this.done(finalReply(turn).trim() || "Done");
       this.renewIfIdle();
     }
+  }
+  async goOn(turn, text) {
+    turn.preparing = true;
+    turn.reply = "";
+    turn.written = turn.splits = undefined;
+    turn.previous = null;
+    this.deadline(turn);
+    this.arm();
+    const data = await this.screen.update(this.direct);
+    if (this.turn !== turn) return;
+    const frame = this.screen.previous;
+    const hint = this.observe && (await this.observe(frame));
+    if (this.turn !== turn) return;
+    turn.invoke = this.bind?.(frame);
+    turn.observed = true;
+    turn.preparing = false;
+    for (const message of this.wire.text(
+      hint ? hint + "\n" + text : text,
+      data,
+    ))
+      this.send(message);
+  }
+  // The person paused. Close the connection, so that nothing is heard or seen,
+  // and keep what lets the same conversation go on. A turn that is part way
+  // through can't be taken up again, so then the next one starts fresh.
+  pause() {
+    if (this.turn || this.speaking) this.handle = null;
+    this.turn?.controller.abort();
+    this.turn = null;
+    this.speaking = this.streaming = this.renew = false;
+    this.disconnect();
   }
   renewIfIdle() {
     if (!this.renew || this.turn || this.speaking || this.closed) return;

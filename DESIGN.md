@@ -28,7 +28,7 @@ Cite these by number in reviews.
 3. **Opensky picks, people can change it.** Show one recommendation, with “Suggested” on it. Keep the rest one level down. Nobody should have to know what a model is.
 4. **Ask only when a mistake would cost something.** Opening, finding, reading and filling in never ask. The question names the action, and the line under it shows exactly what will be sent, moved or paid. Silence means no.
 5. **Anything you can click, you can say,** except approving a payment or a deletion. Anything you can say, you can type. Any visible button can be reached with the keyboard.
-6. **Stop is always one step away** while Opensky is listening, working, recording or waiting. It’s a white circle in the same place every time.
+6. **Stop is always one step away** while Opensky is listening, working, recording or waiting. It’s a white circle in the same place every time. While there’s a request to keep, the circle is **Pause**, with **End session** beside it.
 7. **Say where things go.** When a voice, screen, key or message leaves the computer, name who receives it on the same screen.
 8. **Whole rows are buttons.** If a row has a switch or a “Turn on”, clicking anywhere on it works, including the circle.
 9. **Small until needed.** The bar is 240 by 42. It grows only to show something, and shrinks back.
@@ -120,7 +120,7 @@ With Reduce Motion on, things appear in place, the sky doesn’t move, and the v
 
 ### Icons
 
-Draw icons on a 24 px grid with a 1.8 px rounded line and no fill. Always pair an icon with words, except for these five: microphone, stop, back, close and settings. Those still need an accessible name.
+Draw icons on a 24 px grid with a 1.8 px rounded line and no fill. Always pair an icon with words, except for these six: microphone, stop, pause, back, close and settings. Those still need an accessible name.
 
 ## Accessibility
 

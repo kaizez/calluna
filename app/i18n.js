@@ -917,6 +917,35 @@ const korean = {
     "로컬 모델이 {seconds}초 안에 응답하지 않았습니다. 더 작은 모델을 사용하거나 요청을 줄여 보세요.",
   "Choose an installed Ollama model with vision support.":
     "설치된 Ollama 모델 중 화면을 볼 수 있는 모델을 선택하세요.",
+  Pause: "일시 정지",
+  "End session": "세션 종료",
+  "Stop speaking": "읽기 중지",
+  "Opensky · Paused": "Opensky · 일시 정지",
+  "That command can’t be resumed. Give it again.":
+    "이 명령은 이어서 실행할 수 없습니다. 다시 입력하세요.",
+  "Session ended. Context cleared.": "세션을 종료하고 대화 내용을 지웠습니다.",
+  "{name} is open but not in front.":
+    "{name}이(가) 열려 있지만 맨 앞에 있지 않습니다.",
+  "Couldn’t confirm the message was sent. Check the chat.":
+    "메시지가 전송되었는지 확인하지 못했습니다. 채팅을 확인하세요.",
+  "Kokoro voice pack is installed.": "Kokoro 음성 팩이 설치되어 있습니다.",
+  "Downloading the voice pack: {percent}%": "음성 팩 다운로드 중: {percent}%",
+  "Kokoro is only available in Opensky for Windows.":
+    "Kokoro는 Windows용 Opensky에서만 사용할 수 있습니다.",
+  "The download failed. Set it up again to carry on.":
+    "다운로드하지 못했습니다. 다시 설정하면 이어서 받습니다.",
+  "Kokoro voice pack is not installed. This computer’s voice reads until it is.":
+    "Kokoro 음성 팩이 설치되지 않았습니다. 설치 전에는 이 컴퓨터의 음성으로 읽습니다.",
+  "Reply voice": "답변 음성",
+  "This computer’s voice": "이 컴퓨터의 음성",
+  "Read replies aloud": "답변 소리 내어 읽기",
+  "Made on {computer}": "{computer}에서 생성",
+  "Read by": "읽는 음성",
+  "This computer": "이 컴퓨터",
+  "Set up Kokoro ({size} MB from huggingface.co)":
+    "Kokoro 설정(huggingface.co에서 {size}MB)",
+  "Cancel download": "다운로드 취소",
+  "Play preview": "미리 듣기",
 };
 
 const simplifiedChinese = {
@@ -1836,6 +1865,34 @@ const simplifiedChinese = {
     "本地模型超过 {seconds} 秒未回复。请换用更小的模型或缩短请求。",
   "Choose an installed Ollama model with vision support.":
     "请从已安装的 Ollama 模型中选择能看懂屏幕内容的模型。",
+  Pause: "暂停",
+  "End session": "结束会话",
+  "Stop speaking": "停止朗读",
+  "Opensky · Paused": "Opensky · 已暂停",
+  "That command can’t be resumed. Give it again.":
+    "这条命令无法继续。请重新输入。",
+  "Session ended. Context cleared.": "会话已结束，上下文已清除。",
+  "{name} is open but not in front.": "{name} 已打开，但不在最前面。",
+  "Couldn’t confirm the message was sent. Check the chat.":
+    "无法确认消息已发送。请查看聊天。",
+  "Kokoro voice pack is installed.": "Kokoro 语音包已安装。",
+  "Downloading the voice pack: {percent}%": "正在下载语音包：{percent}%",
+  "Kokoro is only available in Opensky for Windows.":
+    "Kokoro 仅适用于 Windows 版 Opensky。",
+  "The download failed. Set it up again to carry on.":
+    "下载失败。重新设置即可继续。",
+  "Kokoro voice pack is not installed. This computer’s voice reads until it is.":
+    "Kokoro 语音包尚未安装。安装前由这台电脑的语音朗读。",
+  "Reply voice": "回复语音",
+  "This computer’s voice": "这台电脑的语音",
+  "Read replies aloud": "朗读回复",
+  "Made on {computer}": "在{computer}上生成",
+  "Read by": "朗读语音",
+  "This computer": "这台电脑",
+  "Set up Kokoro ({size} MB from huggingface.co)":
+    "设置 Kokoro（从 huggingface.co 下载 {size} MB）",
+  "Cancel download": "取消下载",
+  "Play preview": "试听",
 };
 
 const traditionalChinese = {
@@ -2756,6 +2813,34 @@ const traditionalChinese = {
     "本機模型超過 {seconds} 秒仍未回覆。請改用較小的模型或縮短請求。",
   "Choose an installed Ollama model with vision support.":
     "請從已安裝的 Ollama 模型中選擇能看懂螢幕內容的模型。",
+  Pause: "暫停",
+  "End session": "結束工作階段",
+  "Stop speaking": "停止朗讀",
+  "Opensky · Paused": "Opensky · 已暫停",
+  "That command can’t be resumed. Give it again.":
+    "這個指令無法繼續。請重新輸入。",
+  "Session ended. Context cleared.": "工作階段已結束，內容脈絡已清除。",
+  "{name} is open but not in front.": "{name} 已開啟，但不在最前面。",
+  "Couldn’t confirm the message was sent. Check the chat.":
+    "無法確認訊息已傳送。請查看聊天。",
+  "Kokoro voice pack is installed.": "Kokoro 語音包已安裝。",
+  "Downloading the voice pack: {percent}%": "正在下載語音包：{percent}%",
+  "Kokoro is only available in Opensky for Windows.":
+    "Kokoro 僅適用於 Windows 版 Opensky。",
+  "The download failed. Set it up again to carry on.":
+    "下載失敗。重新設定即可繼續。",
+  "Kokoro voice pack is not installed. This computer’s voice reads until it is.":
+    "Kokoro 語音包尚未安裝。安裝前由這台電腦的語音朗讀。",
+  "Reply voice": "回覆語音",
+  "This computer’s voice": "這台電腦的語音",
+  "Read replies aloud": "朗讀回覆",
+  "Made on {computer}": "在{computer}上產生",
+  "Read by": "朗讀語音",
+  "This computer": "這台電腦",
+  "Set up Kokoro ({size} MB from huggingface.co)":
+    "設定 Kokoro（從 huggingface.co 下載 {size} MB）",
+  "Cancel download": "取消下載",
+  "Play preview": "試聽",
 };
 
 const translations = {

@@ -20,19 +20,20 @@ const muted = (speaker) => speaker.filter(mic)[0] === 0;
 test("speaker numbers match the model", () => {
   assert.equal(speakers.length, 53);
   assert.equal(id("af_heart"), 3);
+  assert.equal(id("af_bella"), 2);
   assert.equal(id("bf_emma"), 21);
   assert.equal(id("zf_xiaoxiao"), 47);
 });
 
 test("Kokoro reads English and Chinese, and leaves the rest to the computer", () => {
-  assert.equal(speakerFor({}, "auto", "Done lah"), id("af_heart"));
+  assert.equal(speakerFor({}, "auto", "Done lah"), id("af_bella"));
   assert.equal(
     speakerFor({}, "auto", "好的，打开了 Jellyfin"),
     id("zf_xiaoxiao"),
   );
   assert.equal(
     speakerFor({}, "auto", "Okay done already, 搞定"),
-    id("af_heart"),
+    id("af_bella"),
   );
   assert.equal(speakerFor({}, "zh-CN", "OK"), id("zf_xiaoxiao"));
   assert.equal(speakerFor({}, "de", "Fertig"), undefined);
@@ -40,13 +41,13 @@ test("Kokoro reads English and Chinese, and leaves the rest to the computer", ()
   assert.equal(speakerFor({ provider: "windows" }, "en", "Done"), undefined);
   assert.equal(
     speakerFor({ provider: "kokoro" }, "en", "Done"),
-    id("af_heart"),
+    id("af_bella"),
   );
   assert.equal(
     speakerFor({ english: "af_bella" }, "en", "Done"),
     id("af_bella"),
   );
-  assert.equal(speakerFor({ english: "gone" }, "en", "Done"), id("af_heart"));
+  assert.equal(speakerFor({ english: "gone" }, "en", "Done"), id("af_bella"));
 });
 
 test("a long reply is cut into short pieces without losing words", () => {
@@ -200,7 +201,7 @@ test("a voice and a provider can be chosen", () => {
     kokoroVoice: "",
     kokoroChineseVoice: "",
   });
-  assert.match(settings("kaori voices", "ready").text, /af_heart \(selected\)/);
+  assert.match(settings("kaori voices", "ready").text, /af_bella \(selected\)/);
 });
 
 test("only the typed install command starts a download", () => {

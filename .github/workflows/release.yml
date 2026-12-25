@@ -73,5 +73,5 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           (cd release && sha256sum * > SHA256SUMS.txt)
           gh release create "v$version" release/* --target "$GITHUB_SHA" --latest \
-            --title "Opensky $version with a natural voice option" \
-            --notes "Opensky $version: optional Kokoro natural voice for spoken replies. Type kaori voice install in the bar (354 MB). Until then replies use the Windows voice. See docs/kokoro.md. Windows x64, not code signed."
+            --title "Opensky $version with Pause, a Voice panel and steadier long tasks" \
+            --notes "Opensky $version: Pause and Resume keep your request, End session clears it, and Stop speaking or talking over a reply cuts it off. A Voice button chooses the reply voice, with the optional Kokoro voice (Bella by default, 354 MB from huggingface.co). Long WhatsApp requests and app checks are steadier. Windows x64, not code signed."

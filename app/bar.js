@@ -7,7 +7,8 @@ const lastBarButton = () => ($("go").hidden ? $("gear") : $("go"));
 const wave = new Wave($("wave"));
 closeReply.append(draw("close"));
 $("go").append(draw("mic"));
-$("stop").append(draw("stop"));
+$("stop").append(draw("pause"));
+$("end").append(draw("close"));
 
 let prefs,
   lesson,
@@ -18,6 +19,9 @@ let prefs,
   hint = "",
   over = false,
   voice = false,
+  // Paused by the person, and whether a reply is being made or read.
+  held = false,
+  speaking = false,
   audioReady = false,
   busy = false,
   stream,
@@ -42,8 +46,11 @@ function wantedWidth() {
   if (!$("sheet").hidden || !$("settings").hidden) return 352;
   // Pointing at the bar shows Settings in the field's room. Growing from the
   // center would move the microphone out from under the pointer.
+  if (mode === "idle" && speaking) return 352;
   if (mode === "idle" && (!hint || input.value)) return input.value ? 320 : 240;
-  if (mode === "listening" && !said) return 190;
+  // Room for End session, and for Stop speaking while a reply is read.
+  const more = 39 + (speaking ? 112 : 0);
+  if (mode === "listening" && !said) return 190 + more;
   const style = getComputedStyle(input);
   measure.font = style.font || style.fontSize + " sans-serif";
   const extra = { listening: 180, paused: 88 + $("carry").offsetWidth };
@@ -51,7 +58,9 @@ function wantedWidth() {
     400,
     Math.max(
       220,
-      Math.ceil(measure.measureText(said || hint).width) + (extra[mode] || 118),
+      Math.ceil(measure.measureText(said || hint).width) +
+        (extra[mode] || 118) +
+        (mode === "idle" || mode === "done" ? 0 : more),
     ),
   );
 }
@@ -120,6 +129,19 @@ function refresh() {
   $("mark").hidden = !["working", "done"].includes(mode);
   $("mark").className = "st " + (mode === "done" ? "ok" : "go");
   $("stop").hidden = !(running || recording || lesson);
+  // Stop only ends things that have nothing to keep. Otherwise it pauses.
+  const ends = !!lesson || recording;
+  $("stop").replaceChildren(draw(ends ? "stop" : "pause"));
+  $("stop").title = tr(ends ? "Stop" : "Pause");
+  $("stop").setAttribute("aria-label", $("stop").title);
+  $("end").hidden = !!lesson || !(running || recording || mode === "paused");
+  $("end").title = tr("End session");
+  $("end").setAttribute("aria-label", $("end").title);
+  $("hush").hidden = !speaking;
+  $("hush").textContent = tr("Stop speaking");
+  $("carry").textContent = tr(held ? "Resume" : "Carry on");
+  $("reply-voice").hidden = !idle || speaking || !!lesson || !!prefs?.wayland;
+  $("reply-voice").textContent = tr("Voice");
   // Typing works without a microphone. The button then sends what's written.
   const voiceOff =
     !!lesson || prefs?.oneWindow || prefs?.wayland || prefs?.voice === false;
@@ -324,6 +346,8 @@ panel.onmouseleave = () => {
   refresh();
 };
 input.oninput = () => {
+  // Typed and then erased: the paused request is still there.
+  if (held && !input.value) return show("paused", tr("Paused"));
   refresh();
   if (!lesson && !prefs?.wayland && input.value.length === 1) sky.send("warm");
 };
@@ -507,8 +531,18 @@ closeReply.onclick = () => {
   refresh();
   sky.send("hide");
 };
-$("stop").onclick = () => sky.send("stop");
-$("carry").onclick = () => sky.send("next", "carry");
+$("stop").onclick = () =>
+  sky.send(lesson || mode === "recording" ? "stop" : "pause");
+$("end").onclick = () => sky.send("end");
+$("carry").onclick = () => sky.send("next", held ? "resume" : "carry");
+$("hush").onclick = () => {
+  speaking = false;
+  hush();
+  sky.send("hush");
+  refresh();
+};
+$("reply-voice").onclick = () =>
+  $("settings").hidden ? openSettings("speech") : closeSettings();
 document.onkeydown = (e) => {
   if (e.isComposing) return;
   // Sending clears the prompt and turns Send into the microphone button.
@@ -850,6 +884,24 @@ sky.on("ui", async (name, data) => {
   switch (name) {
     case "speak":
       speak(data);
+      break;
+    case "speaking":
+      speaking = data;
+      refresh();
+      break;
+    case "hush":
+      hush();
+      break;
+    case "held":
+      held = data;
+      if (held) show("paused", tr("Paused"));
+      else if (mode === "paused") show("idle");
+      refresh();
+      break;
+    case "ended":
+      closeSheet();
+      input.value = "";
+      refresh();
       break;
     case "prefs":
       applyPrefs(data);

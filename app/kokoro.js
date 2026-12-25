@@ -105,7 +105,7 @@ const speakers = [
   ..."yunjian yunxi yunxia yunyang".split(" ").map((n) => "zm_" + n),
 ];
 const voices = speakers.filter(Boolean);
-const defaults = { en: "af_heart", zh: "zf_xiaoxiao" };
+const defaults = { en: "af_bella", zh: "zf_xiaoxiao" };
 
 // “af_bella” or just “bella”.
 function findVoice(name) {

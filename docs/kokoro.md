@@ -4,7 +4,7 @@ Opensky can read its replies with [Kokoro-82M](https://huggingface.co/hexgrad/Ko
 
 ## Install
 
-Type this in the bar:
+Press **Voice** on the bar, then **Set up Kokoro**. Or type this in the bar:
 
 ```
 kaori voice install
@@ -22,7 +22,7 @@ This downloads 354 MB from one fixed revision of [csukuangfj/kokoro-multi-lang-v
 | `kaori voice provider kokoro`  | The same, saved as your choice. The computer’s voice still covers what Kokoro can’t        |
 | `kaori voice provider windows` | Always the computer’s voice                                                                |
 | `kaori voices`                 | Lists the voices of both                                                                   |
-| `kaori voice bella`            | Another English voice. The default is `af_heart`, a woman’s voice                          |
+| `kaori voice bella`            | Another English voice. The default is `af_bella`, a woman’s voice                          |
 | `kaori voice zf_xiaoyi`        | Another Chinese voice. The default is `zf_xiaoxiao`                                        |
 | `kaori voice auto`             | Back to the default voices                                                                 |
 | `kaori speech off`             | No spoken replies at all                                                                   |

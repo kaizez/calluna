@@ -1682,9 +1682,12 @@ app
       '$("words").offsetWidth > 0 && innerWidth > 240 && $("stop").getBoundingClientRect().right <= innerWidth',
     );
     const idle = "!voice && !stream && !context";
+    // Pause lets go of the microphone and keeps its place. End session ends it.
     await run('$("stop").click()');
-    await check(idle);
-    console.log("Automatic listening with synthetic audio and Stop passed");
+    await check(idle + ' && mode === "paused" && !$("end").hidden');
+    await run('$("end").click()');
+    await check(idle + ' && mode !== "paused"');
+    console.log("Automatic listening, Pause and End session passed");
     // Simulate a worklet rejecting after Stop and a successful restart.
     await run(`{
       const original = AudioWorklet.prototype.addModule;
@@ -1695,13 +1698,13 @@ app
       window.oldStart = beginVoice(); void 0;
     }`);
     await check('typeof window.abortOld==="function"');
-    await run('$("stop").click()');
+    await run('sky.send("stop")');
     await check(idle);
     await run("beginVoice()");
     await run("window.abortOld(); window.oldStart");
     await run('sky.invoke("settings")');
     await check('voice && stream && context?.state==="running"');
-    await run('$("stop").click()');
+    await run('sky.send("stop")');
     await check(idle);
     // A slow share survives the next request and ends with Stop. Simulate
     // the displays as well as the sources, even on a single-screen runner.
@@ -1815,7 +1818,7 @@ app
       await run("beginVoice()");
       await check('voice && mode === "listening"');
       assert.equal(await block, (rate / 50) * 2);
-      await run('$("stop").click()');
+      await run('sky.send("stop")');
       await check(idle);
     }
     console.log("Live PCM rates and Stop passed");

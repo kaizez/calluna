@@ -66,9 +66,16 @@ const {
   kokoroStatus,
   cleanVoices,
 } = require("./tts");
-const { Kokoro, speakerFor } = require("./kokoro");
+const {
+  Kokoro,
+  speakerFor,
+  voices: kokoroVoices,
+  defaults: kokoroDefaults,
+  megabytes: kokoroMegabytes,
+} = require("./kokoro");
 const annotations = require("./annotations");
-const { Task } = require("./task");
+const { Task, carry } = require("./task");
+const { observeApp, appEvidence } = require("./app-state");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
@@ -149,6 +156,7 @@ const { bindScreen, jpeg, compositorDetail } = require("./controls/detail");
 const { Answer } = require("./controls/answer");
 const {
   frontApp,
+  visibleApps,
   frontWindow,
   keepFront,
   LastApp,
@@ -306,6 +314,8 @@ const ui = (name, data) => {
 let memory;
 const speaker = new Speaker({
   send: (speech) => ui("speak", speech),
+  // The bar offers Stop speaking while a reply is made or heard.
+  changed: (speaking) => ui("speaking", speaking),
   generate: (text, voice) => kokoro.generate(text, voice),
 });
 // The optional natural voice. Making it looks at no files and starts nothing.
@@ -320,9 +330,7 @@ function kokoroProcess() {
     serviceName: "Opensky voice",
   });
 }
-function sayAloud(message) {
-  if (config.speakReplies === false) return;
-  const language = languageCode(config.language);
+function sayAloud(message, language = languageCode(config.language)) {
   speaker.say(
     message,
     language,
@@ -339,6 +347,46 @@ function sayAloud(message) {
         )
       : undefined,
   );
+}
+// Cuts off the reply that is being read. The request and what is known stay.
+function stopSpeaking() {
+  speaker.cancel();
+  ui("hush");
+}
+// What the Voice panel shows.
+function speechSettings() {
+  return {
+    on: config.speakReplies !== false,
+    provider: config.voiceProvider === "windows" ? "windows" : "kokoro",
+    voice: config.kokoroVoice || kokoroDefaults.en,
+    voices: kokoroVoices.filter((name) => /^[ab]/.test(name)),
+    computerVoice: config.speakVoice || "",
+    computerVoices: voices.map(({ name }) => name),
+    state: kokoro?.state() ?? "unsupported",
+    percent: kokoro?.state() === "downloading" ? kokoro.percent() : 0,
+    failed: !!kokoro?.failed,
+    megabytes: kokoroMegabytes,
+  };
+}
+// Only the button in the Voice panel, or the typed command, starts a download.
+function setUpVoice(action) {
+  if (!kokoro?.supported) return settings();
+  if (action === "cancel") kokoro.cancel();
+  else if (action === "install" && kokoro.state() === "missing") {
+    const progress = setInterval(refreshSettings, 1000);
+    Promise.resolve(kokoro.install()).finally(() => {
+      clearInterval(progress);
+      refreshSettings();
+    });
+  }
+  return settings();
+}
+// A fixed sentence, read here. It never reaches an AI and starts no request.
+const previewText = "Hi, this is how Opensky reads a reply.";
+function previewVoice() {
+  if (busy || reviewing()) return false;
+  sayAloud(previewText, "en");
+  return true;
 }
 // “kaori …” typed in the bar. It runs here and never reaches the AI.
 function kaoriCommand(command) {
@@ -757,6 +805,9 @@ const guard = new Guard({
       await waitKeys(driver.waitForApprovalRelease, {
         signal: proposal.signal,
       });
+    // After a “no”, or no answer, nothing is pushed any further. A question
+    // that a pause or a new request took away wasn't answered.
+    if (!allowed && !proposal.signal.aborted) task.declined = true;
     // The click on Allow belongs to the review. Subsequent input still pauses.
     if (allowed && driver.gnome && !proposal.signal.aborted)
       await driver.reviewed();
@@ -969,6 +1020,7 @@ function change(name, value) {
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
   write(next);
+  if (name === "speakReplies" && !value) stopSpeaking();
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "automaticUpdates") updates.schedule(value);
   if (name === "show") applyPresence();
@@ -1030,6 +1082,7 @@ function settings() {
     shortcutFixed: !!driver.gnome,
     show: config.show || "both",
     screens: manyScreens && !windowOnly.active ? workScreen.options() : [],
+    speech: speechSettings(),
     oneWindow: windowOnly.active,
     windowSupported,
     startAtLogin: loginStatus.enabled,
@@ -1514,6 +1567,7 @@ function presenceState() {
   const { mic, input, screen } = permissionState();
   if (reviewing())
     Object.assign(state, { kind: "warn", text: tr("Waiting for you") });
+  else if (onHold) Object.assign(state, { text: tr("Paused") });
   else if (busy)
     Object.assign(state, { kind: "busy", text: doingNow || tr("Working") });
   else if (voice) Object.assign(state, { kind: "busy", text: tr("Listening") });
@@ -1586,7 +1640,7 @@ async function show({ listen = true } = {}) {
   ui("focus");
   if (waylandOnly && previous?.error) problem(previous.error.message);
   tellNews();
-  if (opened && !busy && !voice && !windowOnly.active) ui("opened");
+  if (opened && !busy && !voice && !onHold && !windowOnly.active) ui("opened");
 }
 // The app that gets the keyboard back on a Mac.
 const lastApp =
@@ -2018,6 +2072,8 @@ function stop(message = "") {
   shortcuts.reset();
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
+  onHold = resuming = undefined;
+  speaker.cancel();
   cancel({ keepWarm: false });
   sharing.end();
   pictures = [];
@@ -2033,11 +2089,100 @@ function stop(message = "") {
   visibility?.restore(false);
   presence?.setToolTip("Opensky");
   globalShortcut.unregister("Escape");
+  ui("held", false);
   ui("reset");
   if (blocked) {
     request = null;
     end("notice", unsure(tr, blocked, false));
   } else if (message) problem(message);
+}
+// What the person paused. While this is set, nothing listens, looks or acts.
+let onHold, resuming;
+// Pause halts everything as Stop does: a click or a key already on its way is
+// finished, and nothing after it is sent. The goal and what is known stay.
+function pause() {
+  if (onHold) return;
+  // Setup's voice trial and a workflow lesson have nothing to keep.
+  if (setup?.trial || lesson) return stop();
+  const working = busy || executing !== undefined || reviewing();
+  const goal = working && (task.goal || request?.text);
+  // The bar offers Pause while it listens or gets ready to, also before this
+  // process counts it. It always halts, and without a request Resume listens.
+  onHold = { task: !!goal, listening: voice || !goal, request };
+  if (executing !== undefined)
+    task.done.push("paused during a step: check its result before anything");
+  clearTimeout(idleTimer);
+  clearTimeout(escapeTimer);
+  setup?.stopTrial();
+  numbers.clear();
+  shortcuts.reset();
+  speaker.cancel();
+  cancel({ keepWarm: false });
+  sharing.end();
+  pictures = [];
+  left = { pictures };
+  // A live conversation can be taken up again. Others are closed, and the
+  // request and its steps are told to the next one.
+  if (live?.pause) live.pause();
+  else {
+    live?.close();
+    live = null;
+  }
+  driver.close?.();
+  voice = busy = holding = false;
+  visibility?.cancelFocus?.();
+  visibility?.restore(false);
+  presence?.setToolTip(tr("Opensky · Paused"));
+  globalShortcut.unregister("Escape");
+  ui("reset");
+  ui("held", true);
+}
+// The person gave something else to do instead.
+function dropHold() {
+  if (!onHold) return;
+  onHold = undefined;
+  ui("held", false);
+}
+function resume() {
+  const was = onHold;
+  if (!was) return;
+  dropHold();
+  presence?.setToolTip("Opensky");
+  const goOn = was.task ? () => resumeTask(was.request) : undefined;
+  if (!was.listening) return goOn?.();
+  // The microphone comes back first, so that it doesn't get in the way.
+  resuming = goOn;
+  ui("listen");
+}
+function resumeTask(paused) {
+  request = paused;
+  const goal = task.goal || paused?.text;
+  if (!goal) return;
+  // A local command is never replayed, as it could repeat what it did.
+  if (
+    paused === null ||
+    (paused &&
+      (ranHere(paused) ||
+        shortcuts.match(paused.text, config.language) ||
+        browserCommand(paused.text) ||
+        desktopCommand(paused.text)))
+  ) {
+    task.finish(false);
+    return end("note", tr("That command can’t be resumed. Give it again."));
+  }
+  task.resume();
+  return run(
+    `${carry} that was paused. ${task.summary()} Look at the screen first and never repeat a step that already ran. Next: ${task.next()}`,
+  );
+}
+// End session: everything stops, and the conversation and request are cleared.
+function endSession() {
+  pins.clear();
+  stop();
+  request = undefined;
+  task.begin("");
+  ui("ended");
+  end("note", tr("Session ended. Context cleared."));
 }
 function listeningTip() {
   return liveModels[provider()] || provider() === "minicpm"
@@ -2062,8 +2207,11 @@ function finish(message, kind = "done") {
         : unsure(tr, guard.reason, !here);
   } else if (guard.unverifiedLaunch) {
     kind = "note";
-    message = tr("Did that work?");
+    message = hidden
+      ? tr("{name} is open but not in front.", { name: hidden })
+      : tr("Did that work?");
   }
+  hidden = "";
   if (lesson && !lesson.editor) {
     request = null;
     if (
@@ -2501,15 +2649,23 @@ function programInFront(expected) {
 async function openLocal(name, signal) {
   const expected = await openProgram(name);
   signal.throwIfAborted();
-  // Give a cold start a moment. Only re-read the app in front, never launch
+  // Give a cold start a moment. Only re-read what is there, never launch
   // again or send input to find out whether the handoff worked.
-  for (let i = 0; expected && i < 6; i++) {
-    await delay(200);
-    signal.throwIfAborted();
-    if (programInFront(expected)) return;
-  }
+  const state = expected && (await appState(expected, signal));
+  if (state === "verified") return;
   guard.unverifiedLaunch = true;
+  if (state === "visible") hidden = appLabel(name);
 }
+// An app that opened without coming to the front, to say so at the end.
+let hidden = "";
+const appLabel = (name) => name.replace(/^\w/, (c) => c.toUpperCase());
+const appState = (expected, signal) =>
+  observeApp({
+    inFront: () => programInFront(expected),
+    visible: () => visibleApps().includes(expected.toLowerCase()),
+    delay,
+    signal,
+  });
 // Whether opening this app brings back a window that's in front already. On
 // Windows, most apps open another one, and text has to wait for that.
 function alreadyThere(name) {
@@ -2597,7 +2753,11 @@ async function act(steps, localOnly = false, checkCapture) {
       if (guard.capture) guard.capture.unsent = true;
       return refused;
     }
+    const sendTried = task.sendTried;
+    task.attempt(steps);
     const result = await runBatch(steps, false, undefined, checkCapture);
+    // Nothing went out, so it wasn't tried.
+    if (guard.capture?.unsent) task.sendTried = sendTried;
     // A named target counts its own result, once it was checked.
     const touched = guard.aiming ? [] : steps.filter(mutates);
     if (touched.length)
@@ -3115,7 +3275,13 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         if (relocated(index)) break;
         continue;
       }
+      // It can take a moment to come forward. This only looks.
+      const state = atApp && (await appState(expected, signal));
       await verify();
+      if (state)
+        result = [result, appEvidence(appLabel(s.text), state)]
+          .filter(Boolean)
+          .join(" ");
       if (guard.unverified) break;
       continue;
     }
@@ -3309,6 +3475,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     if (a.includes("click") || a === "press") returned = null;
     if (a === "type") {
       guard.wrote(s.text);
+      if (!localOnly) task.wrote(s.text);
       // On X11, Opensky's own keys count as use too.
       hand.at = performance.now();
     }
@@ -3526,6 +3693,8 @@ function connect() {
     },
     point: (text) => inPlace(() => guard.point(text, config.language)),
     heard: heardWords,
+    carryOn: (reply) =>
+      lesson || windowOnly.active || reviewing() ? "" : task.carryOn(reply),
     partial: (text) => ui("partial", text),
     numbers: (text) => {
       const command = numberCommand(text, numbers.active, config.language);
@@ -3559,14 +3728,21 @@ function connect() {
           guard.unverifiedLaunch ||
           task.status === "failed" ||
           lesson;
-        task.finish(!unchecked);
+        const unsent =
+          !ranHere(request) && task.unsent() && !/[?？]/.test(message);
+        task.finish(!unchecked && !unsent, message);
         finish(
-          tr(message),
-          acted && message.length <= 48 && !/[\n?]/.test(message)
+          unsent
+            ? tr("Couldn’t confirm the message was sent. Check the chat.") +
+                "\n" +
+                tr(message)
+            : tr(message),
+          !unsent && acted && message.length <= 48 && !/[\n?]/.test(message)
             ? "done"
             : "reply",
         );
-        if (!unchecked) sayAloud(tr(message));
+        if (!unchecked && !unsent && config.speakReplies !== false)
+          sayAloud(tr(message));
       };
       // A workflow stopped at the step it couldn't confirm. That stays so.
       if (!guard.uncertain || lesson || ranHere(request)) return end();
@@ -3696,11 +3872,25 @@ ipcMain.on("hide", () => {
 ipcMain.on("audio", (_, bytes) => {
   if (setup?.trial) return setup.audio(bytes);
   if (!voice) return;
+  // Somebody talking over a reply cuts it off. What the AI hears stays silent
+  // until the room is quiet again, so it doesn't answer itself.
+  if (speaker.interrupts(bytes) && !reviewing()) stopSpeaking();
   // While a question is open, nothing said reaches the AI.
   const heard = speaker.filter(bytes);
   if (reviewing()) answer?.audio(heard);
   else live?.audio(heard);
 });
+ipcMain.on("pause", (event) => {
+  if (fromBar(event)) pause();
+});
+ipcMain.on("end", (event) => {
+  if (fromBar(event)) endSession();
+});
+ipcMain.on("hush", (event) => {
+  if (fromBar(event)) stopSpeaking();
+});
+handle("voiceSetup", (action) => setUpVoice(action));
+handle("voicePreview", () => previewVoice());
 ipcMain.on("voices", (event, list) => {
   if (fromBar(event)) voices = cleanVoices(list);
 });
@@ -3726,8 +3916,14 @@ ipcMain.handle("voice", async (event, automatic = false, trialId) => {
     return { capture: false, rate: 16000 };
   }
   const requested = epoch;
+  const goOn = resuming;
+  resuming = undefined;
+  // Listening again without Resume is a new start.
+  dropHold();
   try {
-    return await startListening(requested, automatic === true);
+    const session = await startListening(requested, automatic === true);
+    if (goOn && requested === epoch) setImmediate(goOn);
+    return session;
   } catch (error) {
     if (requested === epoch) stop(error.message);
   }
@@ -4159,6 +4355,7 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
+  dropHold();
   rememberRequest(input);
   return run(input, request.number);
 });
@@ -4174,6 +4371,7 @@ ipcMain.on("next", (event, act, updateRequest) => {
     return answer?.(act === "update");
   }
   if (waylandOnly) return;
+  if (act === "resume") return resume();
   if (act === "asks:seen") return write({ ...config, asksLess: true });
   if (act === "daily:on") {
     // The message is on screen, so checks can start. Seeing an old one must
@@ -4226,11 +4424,13 @@ ipcMain.on("next", (event, act, updateRequest) => {
     number !== undefined ||
     shortcuts.match(text, config.language) ||
     isWorkflow(text);
-  task.begin(text);
+  if (act === "retry" || local) task.begin(text);
+  else task.resume();
   return run(
     act === "retry" || local
       ? text
-      : "Carry on with this request. Part of it may already be done, so look at the screen first: " +
+      : carry +
+          ". Part of it may already be done, so look at the screen first: " +
           text,
     number,
   );

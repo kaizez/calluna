@@ -65,6 +65,62 @@ function windows() {
     }
   };
 }
+// The programs that own a visible window with a title. It says an app is there
+// even when it isn't in front. The titles themselves are not kept.
+function windowsVisible() {
+  const ffi = require("koffi");
+  const user = ffi.load("user32.dll");
+  const kernel = ffi.load("kernel32.dll");
+  const top = user.func("void *GetTopWindow(void *)");
+  const following = user.func("void *GetWindow(void *, uint32_t)");
+  const shown = user.func("int IsWindowVisible(void *)");
+  const titled = user.func("int GetWindowTextLengthW(void *)");
+  const owner = user.func(
+    "uint32_t GetWindowThreadProcessId(void *, _Out_ uint32_t *)",
+  );
+  const open = kernel.func("void *OpenProcess(uint32_t, int, uint32_t)");
+  const close = kernel.func("int CloseHandle(void *)");
+  const image = kernel.func(
+    "int QueryFullProcessImageNameW(void *, uint32_t, void *, _Inout_ uint32_t *)",
+  );
+  return () => {
+    const found = new Set();
+    let window = top(null);
+    // Bounded, in case the list changes while it's read.
+    for (let i = 0; window && i < 2000; i++, window = following(window, 2)) {
+      if (!shown(window) || !titled(window)) continue;
+      const pid = [0];
+      if (!owner(window, pid) || !pid[0]) continue;
+      const process = open(0x1000, 0, pid[0]);
+      if (!process) continue;
+      try {
+        const path = Buffer.alloc(2048);
+        const size = [1024];
+        if (image(process, 0, path, size))
+          found.add(
+            path
+              .toString("utf16le", 0, size[0] * 2)
+              .split("\\")
+              .at(-1)
+              .toLowerCase(),
+          );
+      } finally {
+        close(process);
+      }
+    }
+    return [...found];
+  };
+}
+let listWindows;
+function visibleApps(platform = process.platform) {
+  if (platform !== "win32") return [];
+  try {
+    listWindows ??= windowsVisible();
+    return listWindows();
+  } catch {
+    return [];
+  }
+}
 // Which Mac window gets the keys. People can now move and click while Opensky
 // works, so typing has to stop when another window takes over. The answer only
 // says whether it's still the same one. It holds no title.
@@ -266,6 +322,7 @@ module.exports = {
   keepFront,
   LastApp,
   frontApp,
+  visibleApps,
   frontWindow,
   settledWindow,
 };

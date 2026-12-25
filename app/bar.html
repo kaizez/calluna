@@ -30,6 +30,12 @@
         <button id="carry" type="button" class="btn pri sm" hidden>
           Carry on
         </button>
+        <button id="reply-voice" type="button" class="btn sec sm" title="Voice">
+          Voice
+        </button>
+        <button id="hush" type="button" class="btn sec sm" hidden>
+          Stop speaking
+        </button>
         <button
           id="gear"
           type="button"
@@ -52,11 +58,19 @@
           aria-label="Start listening"
         ></button>
         <button
+          id="end"
+          type="button"
+          class="rnd"
+          title="End session"
+          aria-label="End session"
+          hidden
+        ></button>
+        <button
           id="stop"
           type="button"
           class="rnd stop"
-          title="Stop"
-          aria-label="Stop"
+          title="Pause"
+          aria-label="Pause"
           hidden
         ></button>
       </form>

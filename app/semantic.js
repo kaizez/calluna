@@ -95,6 +95,19 @@ async function discover(guard, name) {
   return { ...find(items, frame), items, frame };
 }
 
+// A window can take a moment to draw or to name its controls, so one missing
+// look doesn't end anything. This only reads, a few times at most.
+async function settle(guard, name) {
+  let found;
+  for (let look = 0; look < 3; look++) {
+    if (look) await guard.delay(300);
+    found = await discover(guard, name);
+    guard.signal.throwIfAborted();
+    if (found.item) break;
+  }
+  return found;
+}
+
 // What the window shows after the step. Only a positive sign counts.
 async function confirm(guard, name, item) {
   for (let look = 0; look < 3; look++) {
@@ -144,5 +157,6 @@ module.exports = {
   sendButton,
   popupButton,
   discover,
+  settle,
   confirm,
 };

@@ -1,10 +1,16 @@
 const { languageCode } = require("./languages");
 const { pointerMode } = require("./input-guard");
+const { voices } = require("./kokoro");
 
 // Settings apply one at a time, as soon as someone changes them. Each has its
 // own check, so a window can't store anything else.
 const flag = (value) => typeof value === "boolean";
 const options = {
+  // Spoken replies, as the Voice panel sets them.
+  speakReplies: flag,
+  voiceProvider: (value) => ["kokoro", "windows"].includes(value),
+  kokoroVoice: (value) => voices.includes(value) && /^[ab]/.test(value),
+  speakVoice: (value) => typeof value === "string" && value.length <= 120,
   voice: flag,
   autoListen: flag,
   localVoice: flag,
