@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "id": "4437c6d2f92d4b1ba4089350b1bbe78b",
+      "kind": "alias",
+      "key": "jellyfin",
+      "created_at": 1798170574,
+      "value": {
+        "target": "https://media.example.test/web"
+      },
+      "updated_at": 1798170574,
+      "stale_after_days": 0
+    }
+  ]
+}

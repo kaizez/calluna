@@ -1,27 +1,9 @@
-# Local configuration and credentials
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-*.p12
-*.pfx
-*.crt
-certs/
-
-# Runtime state, transcripts, caches, and test artifacts
-*.sqlite
-*.sqlite3
-*.db
-*.db-*
-data/
-cache/
-__pycache__/
-*.py[cod]
-
-# Python environments and editor debris
 .venv/
-venv/
+__pycache__/
+*.pyc
 .pytest_cache/
-.mypy_cache/
-.DS_Store
+dist/
+build/
+*.egg-info/
+.env
+*.spec
