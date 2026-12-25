@@ -339,10 +339,7 @@ const tool = {
               type: "string",
               description:
                 "Literal typing, label, shortcut or app name: " +
-                appNames.join(", ") +
-                ". For target: " +
-                targets.join(", ") +
-                ".",
+                appNames.join(", "),
             },
             id: {
               type: "string",
