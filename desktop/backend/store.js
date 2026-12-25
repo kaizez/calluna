@@ -10,11 +10,12 @@ const { redactText } = require('./redact');
 const MAX_TURNS = 20;
 const MAX_FINGERPRINTS = 200;
 const MAX_ROUTINES = 200;
+const MAX_WALKTHROUGHS = 100;
 const HINT_AFTER = 2;
 const AUTO_AFTER = 4;
 const MODE_RANK = { Teach: 0, Hint: 1, Auto: 2 };
 
-const emptyState = () => ({ version: 1, modeCeiling: 'Auto', activeApp: null, turns: [], fingerprints: {}, routines: {} });
+const emptyState = () => ({ version: 1, modeCeiling: 'Auto', activeApp: null, turns: [], fingerprints: {}, routines: {}, walkthroughs: [] });
 
 function hash(value) { return crypto.createHash('sha256').update(value).digest('hex').slice(0, 32); }
 
@@ -83,6 +84,11 @@ function createStore({ file = null, now = Date.now } = {}) {
       prune(state.fingerprints, MAX_FINGERPRINTS); save();
     },
     getRoutine(key) { return key && state.routines[key] ? { ...state.routines[key] } : null; },
+    recordWalkthrough(record) {
+      const clean = { intent: redactText(record?.intent || '', 200), app: redactText(record?.app || '', 80), targetFingerprint: record?.targetFingerprint ? fingerprintHash(record.targetFingerprint) : null, steps: Array.isArray(record?.steps) ? record.steps.slice(0, 5).map((step) => redactText(step, 120)) : [], result: redactText(record?.result || 'blocked', 40), mode: MODE_RANK[record?.mode] !== undefined ? record.mode : 'Teach', latency: Number.isFinite(record?.latency) ? Math.max(0, Math.min(3600000, record.latency)) : 0, replayCandidates: Array.isArray(record?.replayCandidates) ? record.replayCandidates.slice(0, 12).map((candidate) => ({ label: redactText(candidate.label || '', 80), confidence: Number(candidate.confidence) || 0 })) : [], at: now() };
+      state.walkthroughs.push(clean); state.walkthroughs = state.walkthroughs.slice(-MAX_WALKTHROUGHS); save(); return { ...clean };
+    },
+    walkthroughs() { return state.walkthroughs.map((item) => ({ ...item, steps: item.steps.slice(), replayCandidates: item.replayCandidates.slice() })); },
     // Only verified outcomes reach this. A different fingerprint starts over.
     recordVerified(key, { capability, fingerprint = null }) {
       if (!key) return null;

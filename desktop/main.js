@@ -12,12 +12,13 @@ const { createBackend } = require('./backend');
 const { MODES } = require('./backend/protocol');
 const { createUpdater, disabledReason } = require('./updater');
 
-const IPC_CHANNELS = Object.freeze(['overlay:get-state', 'overlay:set-visible', 'screen:list']);
+const IPC_CHANNELS = Object.freeze(['overlay:get-state', 'overlay:set-visible', 'screen:list', 'screen:capture', 'visual-context:request', 'visual-targets:request']);
 const POINTER_CHANNELS = Object.freeze(['overlay:set-interactive']);
-const BACKEND_CHANNELS =Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'mode:set', 'backend:get-info']);
+const BACKEND_CHANNELS =Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'local-agent:submit', 'local-agent:stop', 'local-agent:takeover', 'openai-auth:status', 'openai-auth:sign-in', 'openai-auth:sign-out', 'hermes-context:status', 'hermes-context:sync', 'mode:set', 'backend:get-info']);
 const VOICE_CHANNELS = Object.freeze(['voice:get-state', 'voice:listen', 'voice:cancel']);
 const UPDATE_CHANNELS =Object.freeze(['update:get-state', 'update:check', 'update:download', 'update:later', 'update:restart']);
 const MAX_CAPTURE_SOURCES = 16;
+const MAX_CAPTURE_DATA_URL_BYTES = 1_500_000;
 const CURSOR_POLL_MS = 80;
 
 function createOverlayState() {
@@ -51,6 +52,18 @@ function normalizeCaptureRequest(value) {
     width: Number.isFinite(width) ? Math.max(64, Math.min(1920, Math.floor(width))) : 640,
     height: Number.isFinite(height) ? Math.max(64, Math.min(1080, Math.floor(height))) : 360,
   };
+}
+
+async function captureScreenThumbnail(desktopCapturer, request) {
+  const size = normalizeCaptureRequest(request);
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+  const requestedDisplay = request && typeof request === 'object' ? String(request.displayId || '') : '';
+  const source = sources.slice(0, MAX_CAPTURE_SOURCES).find((item) => !requestedDisplay || String(item.display_id || '') === requestedDisplay) || sources[0];
+  if (!source || !source.thumbnail || typeof source.thumbnail.toDataURL !== 'function') throw new Error('screen capture unavailable');
+  const dataUrl = source.thumbnail.toDataURL();
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) throw new Error('screen capture unavailable');
+  if (Buffer.byteLength(dataUrl, 'utf8') > MAX_CAPTURE_DATA_URL_BYTES) throw new Error('screen capture exceeded the size limit');
+  return { dataUrl, width: size.width, height: size.height, displayId: String(source.display_id || '').slice(0, 64) };
 }
 
 // IPC is only honoured from the main frame of the overlay window on our page.
@@ -241,9 +254,25 @@ function createDesktopRuntime(electron, options = {}) {
     handle('overlay:set-visible', (value) => setVisible(value));
     handle('overlay:set-interactive', (value) => setInteractive(value === true));
     handle('screen:list',(request) => listScreens(request));
+    handle('screen:capture', (request) => captureScreenThumbnail(desktopCapturer, request));
+    handle('visual-context:request', async (request) => {
+      if (!backend?.visualContext) return { status: 'unavailable', reason: 'backend_unavailable' };
+      try {
+        const capture = await captureScreenThumbnail(desktopCapturer, request);
+        return backend.visualContext.request({ image: capture.dataUrl, displayId: capture.displayId, purpose: request?.purpose });
+      } catch (error) {
+        return { status: 'unavailable', reason: 'capture_unavailable', message: error.message };
+      }
+    });
+    handle('visual-targets:request', async (request) => {
+      if (!backend?.visualTargets) return { status: 'vision-unavailable', candidates: [] };
+      try { const capture = await captureScreenThumbnail(desktopCapturer, request); return backend.visualTargets.find({ image: capture.dataUrl, displayId: capture.displayId, purpose: request?.purpose }); }
+      catch (_) { return { status: 'vision-unavailable', reason: 'capture_unavailable', candidates: [] }; }
+    });
     handle('task:submit', async (text) => {
       if (!backend) return { ok: false, message: 'The backend is not running.' };
       try {
+        if (backend.agentProvider?.available?.()) return { ok: true, localAgent: true, result: await backend.agent.run(String(text ?? '').slice(0, 4000), 'typed') };
         const reply = await backend.pipeline.submitText({ source: 'typed', text: String(text ?? '') });
         return reply.status === 'escalated' ? { ok: false, escalated: true, message: reply.message } : { ok: true, ...reply };
       }
@@ -251,6 +280,14 @@ function createDesktopRuntime(electron, options = {}) {
     });
     handle('task:confirm', (value) => Boolean(backend?.tasks.confirm(String(value?.taskId), String(value?.confirmationId), value?.approve === true)));
     handle('task:cancel', (taskId) => Boolean(backend?.tasks.cancel(String(taskId))));
+    handle('local-agent:submit', async (value) => backend?.agent ? backend.agent.run(String(value?.text || value || '').slice(0, 4000), String(value?.source || 'typed')) : { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('local-agent:stop', () => Boolean(backend?.agent?.stop('user_stop')));
+    handle('local-agent:takeover', (value) => Boolean(backend?.agent?.takeover(String(value?.source || 'user'))));
+    handle('openai-auth:status', () => backend?.auth?.status?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('openai-auth:sign-in', () => backend?.auth?.signIn?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('openai-auth:sign-out', () => backend?.auth?.signOut?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('hermes-context:status', () => backend?.contextSync?.status?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('hermes-context:sync', () => backend?.contextSync?.sync?.() || { status: 'unavailable', reason: 'backend_unavailable' });
     // No renderer values are read. listen returns at once; progress arrives as voice:state.
     handle('voice:get-state', () => backend?.voice.state() ?? null);
     handle('voice:listen', () => { backend?.voice.listen().catch(() => {}); return backend?.voice.state() ?? null; });
@@ -282,13 +319,18 @@ function createDesktopRuntime(electron, options = {}) {
           openExternal: (url) => shell.openExternal(url),
           highlight, clearHighlight,
           beforeAct: () => window?.blur?.(),
-          env: { ...process.env, CALLUNA_HERMES_ENABLED: process.env.CALLUNA_HERMES_ENABLED || '1' },
+          env: { ...process.env, CALLUNA_HERMES_ENABLED: process.env.CALLUNA_HERMES_ENABLED || '1', CALLUNA_HERMES_VISION_URL: process.env.CALLUNA_HERMES_VISION_URL || '' },
+          capture: () => captureScreenThumbnail(desktopCapturer, { width: 640, height: 360 }),
+          keyResolver: options.resolveSecret,
+          annotate: (target) => highlight({ x: target.x, y: target.y, w: target.w, h: target.h }, target.label),
           voiceTransports: { windowsSpeech: createSpeechTransport({ resourcesPath: options.resourcesPath, platform: options.platform }) },
         });
       }
       backend.tasks.subscribe(forwardEvent);
+      backend.agent?.subscribe((event) => { if (window && !window.isDestroyed()) window.webContents.send('agent:state', event); });
       backend.voice.subscribe((voiceState) => { if (window && !window.isDestroyed()) window.webContents.send('voice:state', voiceState); });
       await backend.start();
+      backend.contextSync?.start?.();
     } catch (error) {
       console.error('[calluna-desktop] backend failed to start:', error.message);
       backend = null;
@@ -298,6 +340,7 @@ function createDesktopRuntime(electron, options = {}) {
   async function start() {
     await app.whenReady();
     worker.on('availability', (available) => { state.sidecar = worker.status(); state.sidecar.available = available; delete state.sidecar.script; delete state.sidecar.lastError; sendState(); });
+    worker.on('event', (event) => { if (['takeover', 'mouse_takeover', 'keyboard_takeover'].includes(event?.ev)) backend?.agent?.takeover(event.ev); });
     worker.start();
     state.sidecar = { available: Boolean(worker.status().available) };
     createWindow();
@@ -310,6 +353,7 @@ function createDesktopRuntime(electron, options = {}) {
     setVisible(true);
     updater.start();
     globalShortcut?.register('CommandOrControl+Shift+Space', () => { setVisible(true); window.focus?.(); send('quick:open'); });
+    globalShortcut?.register('CommandOrControl+Shift+Escape', () => { backend?.agent?.takeover('keyboard'); const id = backend?.tasks?.activeTaskId(); if (id) backend.tasks.cancel(id); send('agent:state', { event: 'takeover', reason: 'keyboard' }); });
     app.on('window-all-closed', (event) => event?.preventDefault?.());
     app.on('before-quit', () => { updater.stop(); watchCursor(false); globalShortcut?.unregisterAll(); clearHighlight(); backend?.stop(); worker.stop(); if (tray) tray.destroy(); });
     return { state: { ...state }, window, tray, backend };
@@ -317,4 +361,4 @@ function createDesktopRuntime(electron, options = {}) {
   return { start, setVisible, listScreens, registerIpc, highlight, clearHighlight, state, worker, get backend() { return backend; }, get updater() { return updater; }, get window() { return window; }, get tray() { return tray; } };
 }
 
-module.exports = { IPC_CHANNELS, POINTER_CHANNELS, BACKEND_CHANNELS, VOICE_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, trustedSender, createDesktopRuntime };
+module.exports = { IPC_CHANNELS, POINTER_CHANNELS, BACKEND_CHANNELS, VOICE_CHANNELS, UPDATE_CHANNELS, MAX_CAPTURE_SOURCES, MAX_CAPTURE_DATA_URL_BYTES, createOverlayState, overlayWindowOptions, normalizeCaptureRequest, captureScreenThumbnail, trustedSender, createDesktopRuntime };

@@ -190,6 +190,20 @@ api?.on('guide:clear', () => {
   placePrompt();
 });
 
+api?.on('agent:state', (event) => { if (event?.event === 'takeover' || event?.event === 'stopped') row('blocked', 'Local agent', event.reason || 'Stopped'); });
+
+// Visual-provider candidates are annotations only; they never become clicks.
+api?.on('visual-targets', (payload) => {
+  document.querySelectorAll('.visual-candidate').forEach((node) => node.remove());
+  if (payload?.status !== 'available' || !Array.isArray(payload.candidates)) return;
+  for (const candidate of payload.candidates.slice(0, 12)) {
+    const r = candidate.rect; if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite)) continue;
+    const node = document.createElement('div'); node.className = 'visual-candidate'; node.textContent = `${candidate.label || 'Candidate'} · ${Math.round((candidate.confidence || 0) * 100)}%`;
+    Object.assign(node.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    document.body.append(node);
+  }
+});
+
 // ---- the feed and the confirmation gate ----------------------------------
 function row(kind, label, message) {
   const item = document.createElement('li');
@@ -247,6 +261,17 @@ $('decline').addEventListener('click', () => {
   if (pending?.data.awaiting === 'click') { api.cancel(pending.taskId); setPrompt(null); } else answer(false);
 });
 $('stop').addEventListener('click', () => { if (activeTask) api.cancel(activeTask); });
+$('takeover').addEventListener('click', () => api?.localAgent?.takeover('mouse'));
+$('openai-auth')?.addEventListener('click', async () => {
+  const button = $('openai-auth');
+  button.disabled = true;
+  try {
+    const current = await api?.localAgent?.authStatus?.();
+    const result = current?.status === 'signed_in' ? await api.localAgent.signOut() : await api?.localAgent?.signIn?.();
+    button.textContent = result?.status === 'signed_in' ? 'Sign out' : 'Sign in';
+    if (result?.reason) row('blocked', 'ChatGPT sign-in', result.reason);
+  } finally { button.disabled = false; }
+});
 
 // ---- asking --------------------------------------------------------------
 async function ask(input) {
@@ -381,6 +406,29 @@ function renderUpdate(update) {
   probePointer();
 }
 $('updates').addEventListener('click', () => api?.update.check().then(renderUpdate));
+$('visual-context').addEventListener('click', async () => {
+  if (planning || activeTask || typeof api?.requestVisualContext !== 'function') return;
+  planning = true;
+  showPanel(true);
+  sync();
+  row('plan', 'Thinking', 'Reading the current screen with Calluna context…');
+  try {
+    const result = await api.requestVisualContext({ purpose: 'Help me understand the current screen' });
+    if (typeof api.requestVisualTargets === 'function') {
+      const targets = await api.requestVisualTargets({ purpose: 'Suggest unlabeled controls for screen guidance' });
+      window.dispatchEvent(new CustomEvent('calluna-visual-targets', { detail: targets }));
+      document.querySelectorAll('.visual-candidate').forEach((node) => node.remove());
+      if (targets?.status === 'available') for (const candidate of (targets.candidates || []).slice(0, 12)) {
+        const r = candidate.rect; if (!r) continue; const node = document.createElement('div'); node.className = 'visual-candidate'; node.textContent = `${candidate.label} · ${Math.round(candidate.confidence * 100)}%`; Object.assign(node.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }); document.body.append(node);
+      }
+    }
+    if (result?.status === 'available') row('finding', 'Screen context', result.result?.summary || 'Hermes returned visual context.');
+    else if (result?.status === 'escalated') row('blocked', 'Needs visual guidance', 'Hermes vision is unavailable right now; no action was taken.');
+    else row('blocked', 'Needs visual guidance', 'Visual understanding is not configured; no action was taken.');
+  } catch (_) { row('blocked', 'Needs visual guidance', 'Visual understanding failed safely; no action was taken.'); }
+  planning = false;
+  sync();
+});
 for (const action of ['check', 'download', 'restart', 'later']) {
   $(`update-${action}`).addEventListener('click', () => api.update[action]().then(renderUpdate));
 }

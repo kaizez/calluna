@@ -13,14 +13,30 @@ const { createMemory } = require('./memory');
 const { createVoiceProviders } = require('./providers');
 const { createVoice } = require('./voice');
 const { createServer } = require('./server');
+const { createVisualContext } = require('./visual-context');
+const { createVisualTargetProvider } = require('./visual-target');
+const { createExplanationService } = require('./explanation');
+const { createContextPack } = require('./context-pack');
+const { createOpenAICompatibleProvider } = require('./local-agent-provider');
+const { createLocalAgent } = require('./local-agent');
+const { createOpenAIAuth } = require('./openai-auth');
+const { createHermesContextSync } = require('./hermes-context-sync');
 
-function createBackend({ worker, dataDir = null, openExternal, highlight, clearHighlight, beforeAct, env = process.env, timing, port, voiceTransports }) {
+function createBackend({ worker, dataDir = null, openExternal, highlight, clearHighlight, beforeAct, env = process.env, timing, port, voiceTransports, capture, keyResolver, annotate, tokenStore }) {
   const store = createStore({ file: dataDir ? path.join(dataDir, 'hot-context.json') : null });
   const executor = createExecutor({ worker, openExternal, highlight, clearHighlight, beforeAct });
-  const memory = createMemory({ url: env.CALLUNA_HINDSIGHT_URL, bank: env.CALLUNA_HINDSIGHT_BANK, apiKey: env.CALLUNA_HINDSIGHT_API_KEY });
-  const tasks = createTaskEngine({ store, executor, memory, timing });
+  const memory = createMemory({ url: env.CALLUNA_HINDSIGHT_URL, bank: env.CALLUNA_HINDSIGHT_BANK, apiKey: process.env.CALLUNA_HINDSIGHT_API_KEY });
+  const visualContext = createVisualContext({ worker, visionUrl: env.CALLUNA_HERMES_VISION_URL });
+  const tasks = createTaskEngine({ store, executor, memory, visualContext, timing });
   const planner = createHermesPlanner({ env });
+  const visualTargets = createVisualTargetProvider({ visualContext });
+  const explanations = createExplanationService();
   const pipeline = createPipeline(tasks, { planner, context: () => store.snapshot() });
+  const contextPack = createContextPack({ file: dataDir ? path.join(dataDir, 'context-pack.json') : null });
+  const auth = createOpenAIAuth({ env, openExternal, tokenStore });
+  const agentProvider = createOpenAICompatibleProvider({ env, keyResolver, auth });
+  const contextSync = createHermesContextSync({ url: env.CALLUNA_HERMES_CONTEXT_URL, contextPack });
+  const agent = createLocalAgent({ provider: agentProvider, visualContext, contextPack, pipeline, tasks, capture, annotate });
   const providers = createVoiceProviders(pipeline, voiceTransports);
   const voice = createVoice({ providers, isBusy: () => Boolean(tasks.activeTaskId()) });
   const server = createServer({ tasks, pipeline, store, executor, memory, providers, port: port ?? (Number(env.CALLUNA_PORT) || 0) });
@@ -29,7 +45,7 @@ function createBackend({ worker, dataDir = null, openExternal, highlight, clearH
   let listeningPort = null;
 
   return {
-    store, tasks, pipeline, executor, memory, providers, voice, token: server.token,
+    store, tasks, pipeline, executor, memory, providers, voice, visualContext, visualTargets, explanations, contextPack, contextSync, auth, agentProvider, agent, token: server.token,
     get port() { return listeningPort; },
     async start() {
       listeningPort = await server.listen();
@@ -42,6 +58,8 @@ function createBackend({ worker, dataDir = null, openExternal, highlight, clearH
     },
     async stop() {
       voice.cancel();
+      agent.stop('shutdown');
+      contextSync.stop();
       const active = tasks.activeTaskId();
       if (active) tasks.cancel(active);
       if (discovery) { try { fs.rmSync(discovery, { force: true }); } catch (_) {} }

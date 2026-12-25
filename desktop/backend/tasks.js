@@ -20,7 +20,7 @@ class Blocked extends Error {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hostOf = (url) => { try { return new URL(/^[a-z]+:\/\//i.test(url) ? url : `https://${url}`).host.replace(/^www\./, '').toLowerCase(); } catch (_) { return ''; } };
 
-function createTaskEngine({ store, executor, memory = null, timing = {}, now = Date.now }) {
+function createTaskEngine({ store, executor, memory = null, visualContext = null, timing = {}, now = Date.now }) {
   const limits = { ...DEFAULT_TIMING, ...timing };
   const tasks = new Map();
   const listeners = new Set();
@@ -122,6 +122,12 @@ function createTaskEngine({ store, executor, memory = null, timing = {}, now = D
   }
 
   const handlers = {
+    // These capabilities are protocol-gated, but this worker build does not
+    // expose safe semantic implementations yet. Fail explicitly; never fall
+    // back to blind mouse or keyboard injection.
+    async drag() { throw new Blocked('capability_unavailable', 'Drag is unavailable in this worker build.'); },
+    async scroll() { throw new Blocked('capability_unavailable', 'Scroll is unavailable in this worker build.'); },
+    async shortcut() { throw new Blocked('capability_unavailable', 'Shortcuts are unavailable in this worker build.'); },
     async open_app(task, ctx, { app }) {
       emit(task, 'action', `Opening ${app}.`, { capability: 'open_app', app }, ctx.mode);
       // A window that was already open in the background proves nothing.
@@ -257,7 +263,9 @@ function createTaskEngine({ store, executor, memory = null, timing = {}, now = D
   async function run(task) {
     let ctx = null;
     let outcome = 'completed';
+    const startedAt = now();
     try {
+      await visualContext?.captureBefore?.();
       emit(task, 'accepted', 'Got it.', { capability: task.steps[0].capability });
       for (let i = 0; i < task.steps.length; i += 1) {
         const step = task.steps[i];
@@ -284,7 +292,9 @@ function createTaskEngine({ store, executor, memory = null, timing = {}, now = D
       emit(task, 'blocked', error instanceof Blocked ? error.message : 'The Windows worker could not finish that.', { code });
     } finally {
       executor.clearHighlight();
+      await visualContext?.captureAfter?.();
       const summary = task.steps.map(describeStep).join(', then ');
+      try { store.recordWalkthrough({ intent: summary, app: store.snapshot().activeApp?.process, steps: task.steps.map(describeStep), result: outcome, mode: ctx?.mode || 'Teach', latency: now() - startedAt, replayCandidates: [] }); } catch (_) {}
       try { store.addTurn({ source: task.source, text: summary, outcome }); } catch (_) {}
       if (memory?.enabled && outcome === 'completed') memory.retain(`Calluna completed: ${summary}`);
       if (active === task) active = null;

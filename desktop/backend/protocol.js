@@ -6,11 +6,11 @@ const { redactText } = require('./redact');
 const PROTOCOL_VERSION = 1;
 // semantic_click is accepted as an alias so the capability names of the earlier
 // Companion protocol keep working.
-const CAPABILITIES = Object.freeze(['open_app', 'focus_window', 'close_window', 'navigate_url', 'discover', 'click', 'semantic_click', 'type_text']);
+const CAPABILITIES = Object.freeze(['open_app', 'focus_window', 'close_window', 'navigate_url', 'discover', 'click', 'semantic_click', 'type_text', 'drag', 'scroll', 'shortcut']);
 const EVENT_TYPES = Object.freeze(['accepted', 'plan', 'confirmation', 'action', 'finding', 'verification', 'blocked', 'completed']);
 const TERMINAL_EVENTS = new Set(['blocked', 'completed']);
 const MODES = Object.freeze(['Teach', 'Hint', 'Auto']);
-const SOURCES = Object.freeze(['typed', 'api', 'local_whisper', 'gpt_voice', 'windows_speech']);
+const SOURCES = Object.freeze(['typed', 'api', 'local_agent', 'local_whisper', 'gpt_voice', 'windows_speech']);
 const CORRELATION_ID = /^[A-Za-z0-9_.:-]{1,96}$/;
 const MAX_STEPS = 5;
 const MAX_NAME = 120;
@@ -70,6 +70,9 @@ function validateStep(step) {
   }
   if (['click', 'type_text', 'discover'].includes(capability) && args.app != null) out.app = cleanApp(args.app);
   if (capability === 'click' && args.expect != null) out.expect = cleanName(args.expect, 'expect');
+  if (capability === 'drag') { out.target = cleanName(args.target ?? args.name, 'target'); if (args.app != null) out.app = cleanApp(args.app); }
+  if (capability === 'scroll') { const amount = Number(args.amount); if (!Number.isInteger(amount) || amount < -10000 || amount > 10000 || amount === 0) throw new ProtocolError('invalid_arguments', 'scroll amount is out of bounds'); out.amount = amount; if (args.app != null) out.app = cleanApp(args.app); }
+  if (capability === 'shortcut') { const keys = cleanName(args.keys, 'keys'); if (!/^(Ctrl|Alt|Shift|Win)(\+(Ctrl|Alt|Shift|Win|[A-Z0-9]))*$/.test(keys)) throw new ProtocolError('invalid_arguments', 'shortcut is not allowlisted'); out.keys = keys; }
   return { capability, arguments: out };
 }
 

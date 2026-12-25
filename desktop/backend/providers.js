@@ -3,7 +3,8 @@
 // Voice lanes. A provider only produces final transcripts; they go through the
 // same pipeline as typing and can never approve a confirmation. A transport is
 // { start(deliver, hooks), stop() }. The Windows recognizer is implemented in
-// worker/speech.js; local Whisper and GPT voice are still interfaces only.
+// worker/speech.js; local Whisper has an explicit adapter boundary.
+const { createLocalWhisperTransport } = require('./whisper');
 function createVoiceProvider({ id, source, pipeline, transport = null }) {
   return {
     id, source,
@@ -22,8 +23,9 @@ function createVoiceProvider({ id, source, pipeline, transport = null }) {
 }
 
 function createVoiceProviders(pipeline, transports = {}) {
+  const localWhisper = transports.localWhisper ?? createLocalWhisperTransport();
   return [
-    createVoiceProvider({ id: 'local-whisper', source: 'local_whisper', pipeline, transport: transports.localWhisper }),
+    createVoiceProvider({ id: 'local-whisper', source: 'local_whisper', pipeline, transport: localWhisper }),
     createVoiceProvider({ id: 'gpt-voice', source: 'gpt_voice', pipeline, transport: transports.gptVoice }),
     createVoiceProvider({ id: 'windows-speech', source: 'windows_speech', pipeline, transport: transports.windowsSpeech }),
   ];

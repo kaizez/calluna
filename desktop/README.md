@@ -90,6 +90,5 @@ leaves the machine through this adapter.
   satisfy it. The API's `expect` argument checks for a named control instead.
 - "Browser is on host X" is also true if it already was.
 - Redaction is pattern based. Control names from other apps appear in the feed.
-- Visual guidance uses UI Automation rectangles. There is no screenshot-based
-  pointing, so apps that expose no controls cannot be driven.
+- Visual guidance uses UI Automation rectangles. Visual context can request a bounded in-memory thumbnail plus redacted foreground/UIA context; it does not enable coordinate clicking, and apps that expose no controls still cannot be driven.
 - No coordinate clicking and no keyboard shortcuts yet.

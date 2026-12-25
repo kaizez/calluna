@@ -52,6 +52,7 @@
             <input id="text" type="text" maxlength="4000" autocomplete="off" spellcheck="false" placeholder='Try: open notepad then type "hello"' aria-label="Ask Calluna">
             <button id="send" type="submit" title="Go" aria-label="Go">&#9654;</button>
             <button id="stop" type="button" hidden>Stop</button>
+            <button id="takeover" type="button" hidden>Take over</button>
           </form>
         </div>
       </div>
@@ -74,6 +75,8 @@
               <button id="mic" class="icon" type="button" aria-label="Speak a command" title="Voice input is not available on this system." aria-pressed="false" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
               </button>
+              <button id="visual-context" class="icon" type="button" aria-label="Understand current screen" title="Understand current screen">⌁</button>
+              <button id="openai-auth" type="button" aria-label="Sign in with ChatGPT" title="Sign in with ChatGPT">Sign in</button>
               <button id="updates" class="icon" type="button" aria-label="Check for updates" title="Check for updates">&#10227;</button>
               <button id="help" class="icon" type="button" aria-label="Open tutorial" title="Help">?</button>
               <span id="corner-pick" role="group" aria-label="Knot corner">

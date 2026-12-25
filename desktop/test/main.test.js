@@ -11,7 +11,7 @@ test('overlay state is transparent, always-on-top, and tray-backed', () => {
   assert.equal(options.skipTaskbar, true);
   assert.equal(options.width, 320);
   assert.equal(options.height, 2160);
-  assert.deepEqual(IPC_CHANNELS, ['overlay:get-state', 'overlay:set-visible', 'screen:list']);
+  assert.deepEqual(IPC_CHANNELS, ['overlay:get-state', 'overlay:set-visible', 'screen:list', 'screen:capture', 'visual-context:request', 'visual-targets:request']);
 });
 
 test('screen capture request is bounded and defaults safely', () => {

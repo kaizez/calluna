@@ -55,6 +55,9 @@ function createExecutor({ worker, openExternal, highlight = () => {}, clearHighl
       }
     },
     setValue: (hwnd, element, text) => ask('uia.setvalue', { hwnd, name: element.name, type: element.type, automationId: element.automationId, text }, 10000),
+    drag: (params) => ask('input.drag', params, 10000),
+    scroll: (params) => ask('input.scroll', params, 8000),
+    shortcut: (keys) => ask('input.shortcut', { keys }, 8000),
     // Resolves true when the user clicks inside rect, false when aborted.
     waitForClick(rect, signal) {
       return new Promise((resolve, reject) => {
