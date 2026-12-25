@@ -41,6 +41,8 @@ function* scopedText(text, mac) {
 function scopedBatch(steps) {
   for (const step of steps) {
     if (["label", "line", "box", "wait"].includes(step.action)) continue;
+    // Pinned annotations are Opensky's own and send nothing.
+    if (step.action.startsWith("mark_")) continue;
     if (
       step.action === "click" &&
       Number.isFinite(step.x) &&

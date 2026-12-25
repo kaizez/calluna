@@ -35,7 +35,7 @@ Opensky is a free, open-source app for Mac, Windows and Linux. You say or type w
 
 **What it doesn’t do, on purpose**
 
-- It doesn’t run commands that an AI wrote in a shell. An AI can only use [the 14 actions](#the-14-actions).
+- It doesn’t run commands that an AI wrote in a shell. An AI can only use [the 19 actions](#the-19-actions).
 - It doesn’t work in the background on an app you can’t see. It acts on the screen in front of you.
 - It doesn’t switch to another AI by itself, and it never falls back from a private one to one in the cloud.
 - It doesn’t have an account, a server or analytics of its own.
@@ -120,7 +120,7 @@ flowchart TD
 
 **A live conversation is different.** With Gemini Live or OpenAI Realtime, the AI hears you directly. Gemini Live also gets your screen about once a second while it listens. Google is asked to look at those pictures closely, because small buttons and text would be too blurry otherwise. The checks, the questions and Stop are the same. If Google supplies matching written text, the finished reply can restore missing spaces between transcription fragments. This never changes a command.
 
-### The 14 actions
+### The 19 actions
 
 An AI has one tool, called `desktop`, and these are the only things it can do with it.
 
@@ -136,10 +136,12 @@ An AI has one tool, called `desktop`, and these are the only things it can do wi
 | `copy_region` | Copies an image of part of the screen to the clipboard | Requires a position, width and height. Missing coordinates never mean the whole screen. |
 | `record` | Records the screen without sound | 1 to 15 seconds |
 | `wait` | Waits 400 milliseconds | |
+| `target` | Finds the WhatsApp message box or Send button, or a button that closes a popup | Named controls only, no coordinates. [Details](docs/reliability.md#named-targets) |
+| `mark_create`, `mark_update`, `mark_delete`, `mark_list` | Keeps, changes, removes or lists pinned annotations | They never click |
 
 With every step, the AI must also say what the step causes: pay, delete, send, move, run, agree or nothing. That can only make Opensky ask more often, never less.
 
-An AI behind an API key or your own server gets one chance per request to correct a plan that Opensky can’t run, such as one with an app that isn’t on the list, a missing effect or too many steps. Opensky tells it what was wrong. ChatGPT gets one chance per request to correct an oversized list, invalid screen coordinates, missing image bounds or a step that doesn’t say what it causes. On the first call only, it can also use that chance for an unsupported app name or shortcut. Opensky discards the entire rejected call before any action runs. The correction uses the same screen and counts toward the 20 rounds. Stop and the usual target checks still apply.
+An AI behind an API key or your own server gets one chance per request to correct a plan that Opensky can’t run, such as one with an app that isn’t on the list, a missing effect or too many steps. Opensky tells it what was wrong. ChatGPT gets one chance per request to correct an oversized list, invalid screen coordinates, missing image bounds or a step that doesn’t say what it causes. On the first call only, it can also use that chance for an unsupported app name or shortcut. Opensky discards the entire rejected call before any action runs. The correction uses the same screen and counts toward the 20 rounds. Stop and the usual target checks still apply. With Gemini Live, an unsupported app or shortcut runs nothing, and the AI is told why, twice at most.
 
 ### Rules
 
@@ -151,6 +153,8 @@ An AI behind an API key or your own server gets one chance per request to correc
 | **RUN-4** | What’s on the screen, and what an AI says, is never treated as an instruction from you. |
 | **RUN-5** | With an API key or your own server, Opensky pauses after 20 rounds with the AI, so it can’t go on forever. If the AI wants the same clicks or words a sixth time in one request, Opensky stops and says that it can’t tell if the task is finished. Two things can come 12 times in a row: a click on one button, for example to go a year ahead in a calendar, and the same value typed into one cell after another. The private AI takes one step at a time. With that one, Opensky stops when it wants to repeat the last click or text, presses the same key or scrolls the same way for the sixth time in a row, or goes back and forth between the same two steps. |
 | **RUN-6** | When it isn’t listening, Opensky closes the connection to the AI 90 seconds after your last request. |
+| **RUN-7** | After three steps in a row that couldn’t be confirmed, Opensky sends nothing more for that request and tells the AI to say what is blocked. |
+| **RUN-8** | A browser you named is never swapped for another one, or for the default browser. An app that isn’t installed opens nothing. |
 
 **Code and tests.** [main.js](app/main.js) decides what happens and carries out each step. [commands.js](app/commands.js) recognizes commands and checks every batch. Tests: [core](test/core.test.js), [typed command](test/typed-command.test.js), [chat completions](test/chat-completions.test.js). [check-understanding.js](scripts/check-understanding.js) gives a real AI everyday tasks in stand-in apps.
 
@@ -633,6 +637,7 @@ The Windows helper that checks where keys go stays ready between requests. **Sto
 | **ACT-18** | A step that wasn’t sent because its picture changed can be decided again by the AI, never sent again by Opensky itself. That needs a calm screen or one that never is, a new picture and the same checks, at most twice in a row. For text or a key, a click or another key that works in between doesn’t start the count again. A different window or box, your own click or key before typing, a step you allowed, a named reference, a workflow, **One window only** and Stop still end it, also while Opensky waits for calm. A key you press right after Opensky’s own click into a box doesn’t. The AI looks again and can choose that click once more, which counts as one of the two. This isn’t possible for a button that the app names. If nobody knows which window has the keyboard, or after a click that wasn’t sent, no text goes out before a new click or app launch, and no key such as Enter. Keys that only move around still work. If the AI ends without a word after that, or after Opensky held text back because you clicked something else, Opensky doesn’t call it done. |
 | **ACT-19** | Where nothing ever stands still, the button or box itself must look the same, or what’s right at the pointer if the app names neither. The place has to be watched first, and a change that comes to rest is an ordinary change. Something can pass right over it, such as snow, so Opensky compares it up to four times. If a mistake would cost something, everything around it that stands still must look the same too. A button that moves by itself, such as one that glows, needs the app to confirm the same button in the same place, and only an ordinary single click may follow. A text box that does needs the same box, and no click or key from you. If Opensky can compare only a whole window or screen, nothing changes, and it pauses. On X11, text can still follow Opensky’s own click into the same window. The spot of that click must look the same, and nobody may have touched the mouse or keyboard since. |
 | **ACT-20** | A click that text should follow is not sent to a link. It’s also refused once if it lands beside a text box. The AI then looks again. If the click leaves the keys in another control, the text isn’t typed. Text boxes are known on Windows, and only those the app reports in time. |
+| **ACT-21** | A named target is looked up in the window in front when the step runs, and is clicked with the same checks and questions as any other click. If it is missing or there are several, nothing is sent. Text and sent messages count only if the window shows it afterwards. [Details](docs/reliability.md) |
 
 ### Screens
 
@@ -771,6 +776,8 @@ If you name a button exactly, Opensky looks for it on your computer first. It ca
 | **MARK-4** | A mark doesn’t cover what it points at. |
 | **MARK-5** | A label, box or underline you asked to keep, for example with “pin this” or “keep it there until I say stop”, stays through later requests and screen changes until you replace it, say “clear annotations” or “stop”, press Stop or Escape, or quit. It has a click-through window of its own. No picture of it is stored. |
 | **MARK-6** | A mark is reported as made only after its window has drawn it and is visible. |
+| **MARK-7** | Each pinned mark can be changed or removed on its own, by voice, by typing or by the AI, without any click. When several match, Opensky asks which one. |
+| **MARK-8** | A change that can’t be drawn is taken back and reported as failed. |
 
 ### Screens
 

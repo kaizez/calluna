@@ -6,6 +6,7 @@ const {
   modelTool,
   modelSteps,
   oneAtATime,
+  UnsupportedCommand,
 } = require("./commands");
 const { matchLabel, readWords } = require("./pointing");
 const { isLoud } = require("./speech");
@@ -476,8 +477,14 @@ class Gemini {
       turn.controller.abort();
       this.turn = null;
       clearTimeout(this.timer);
-      if (turn.heard) this.heard?.(turn.heard, turn, true);
-      this.done(finalReply(turn).trim() || "Done");
+      // A command that Opensky carried out itself answers with what happened,
+      // not with what the model says happened.
+      const local = turn.heard && this.heard?.(turn.heard, turn, true);
+      if (local) {
+        const answer = await local;
+        if (this.turn || this.closed) return;
+        this.done(answer);
+      } else this.done(finalReply(turn).trim() || "Done");
       this.renewIfIdle();
     }
   }
@@ -509,7 +516,7 @@ class Gemini {
     if (turn.pending || turn.rounds + calls.length > 20)
       throw Error("Paused. Ask to continue.");
     const ids = new Set();
-    const batches = calls.map((c) => {
+    for (const c of calls) {
       if (
         c.name !== "desktop" ||
         typeof c.id !== "string" ||
@@ -519,8 +526,35 @@ class Gemini {
       )
         throw Error("Invalid Gemini Live tool call.");
       ids.add(c.id);
-      return modelSteps(c.args?.steps, this, single ? null : turn.invoke);
-    });
+    }
+    // “Remove that marker” is Opensky's own to do. Nothing reaches the desktop.
+    const local = turn.heard && this.annotate?.(turn.heard, turn);
+    if (local) {
+      const answer = await local;
+      if (this.turn !== turn) return;
+      return this.answerCalls(
+        turn,
+        calls,
+        `Opensky did this itself: ${answer} Nothing on the desktop was touched. Do not click for it.`,
+      );
+    }
+    let batches;
+    try {
+      batches = calls.map((c) =>
+        modelSteps(c.args?.steps, this, single ? null : turn.invoke),
+      );
+    } catch (error) {
+      // An app or key that doesn't exist here is no reason to end the request.
+      // Nothing ran, and the model hears why. Twice at most.
+      if (!(error instanceof UnsupportedCommand) || turn.invalid >= 2)
+        throw error;
+      turn.invalid = (turn.invalid ?? 0) + 1;
+      return this.answerCalls(
+        turn,
+        calls,
+        `Nothing ran. ${error.message}. ${error.hint} If a popup is in the way, use target "close popup".`,
+      );
+    }
     if (!this.screen.previous)
       throw Error("Waiting for a screen image. Retry your request.");
     if (
@@ -636,6 +670,18 @@ class Gemini {
     } catch (e) {
       if (this.turn === turn) throw e;
     }
+  }
+  // Answers calls that nothing was done for, with the screen as it is.
+  answerCalls(turn, calls, output) {
+    turn.toolTurn = this.direct;
+    turn.rounds += calls.length;
+    for (const { id } of calls) this.seen.add(id);
+    this.deadline(turn);
+    for (const message of this.wire.results(
+      calls.map(({ id, name }) => ({ id, name, response: { output } })),
+      this.screen.previous?.slice(jpeg.length),
+    ))
+      this.send(message);
   }
   barge() {
     if (!this.turn) return;

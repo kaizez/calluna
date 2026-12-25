@@ -73,6 +73,10 @@ If your system is set to use a proxy, Opensky’s downloads and online connectio
 
 On Windows, the bar uses the current monitor track, playback count and sample time to decide whether to wait briefly for a newer frame. It keeps no extra image. Stop cancels the wait and releases the track. After waiting, Opensky checks for cancellation and verifies the same track is still live and unmuted before drawing.
 
+### Pinned annotations and task state
+
+While an annotation is pinned, its text, shape and position can be sent to your AI with the next picture or result, so it can change it. With each result, your AI also gets the words of the current request, the number of steps and whether the last one could be checked. Both stay in memory and aren’t saved. Named targets read control names and places on your computer. Those names aren’t sent, whatever **Share button names** says. See [the details](docs/reliability.md).
+
 ### Browser commands
 
 [Browser commands](docs/browser.md) open one HTTPS origin in a separate, sandboxed Chromium window. The command goes directly from the bar to Opensky. Opening a site contacts it, including the address path and query. Sites can see and act on text immediately. Keep sensitive information out of addresses, commands and pages. Stop any screen sharing before typing confidential information. A visible page can appear in later screenshots.

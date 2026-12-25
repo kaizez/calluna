@@ -29,6 +29,11 @@ const aliases = {
   "web browser": "browser",
   "default browser": "browser",
   "google chrome": "chrome",
+  "chrome browser": "chrome",
+  "zen browser": "zen",
+  // The one program that may be named by its file. Nothing else is a path.
+  "zen.exe": "zen",
+  "zen browser.exe": "zen",
   "microsoft edge": "edge",
   "microsoft word": "word",
   "microsoft excel": "excel",
@@ -186,7 +191,9 @@ function local(input, language, platform = process.platform) {
   const text = spoken(input);
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =
-    /^open (?:up )?(?:(?:my|the) )?([a-z ]+?)(?: (app|folder))?$/.exec(text);
+    /^open (?:up )?(?:(?:my|the) )?([a-z ]+?|zen(?: browser)?\.exe)(?: (app|folder))?$/.exec(
+      text,
+    );
   if (open) {
     const name = appName(open[1]);
     const kind = open[2];
@@ -295,14 +302,22 @@ const actions = [
   "copy_region",
   "record",
   "wait",
+  "target",
+  "mark_create",
+  "mark_update",
+  "mark_delete",
+  "mark_list",
 ];
+// Things Opensky finds itself, by role and name, instead of a guessed point.
+const targets = ["message box", "send", "close popup"];
+const shapes = ["label", "box", "line"];
 const { effects } = require("./controls/cost");
 const number = { type: "number", minimum: 0, maximum: 1000 };
 const maxSteps = 8;
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch. In WhatsApp use target: "message box" followed by one type step, then target "send" in a later call. Use target "close popup" for a notice or default-browser prompt that is in the way. A target step comes first and uses no coordinates. mark_create (shape, text, x, y, w, h), mark_update, mark_delete and mark_list change pinned annotations; never click to do that.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -324,8 +339,21 @@ const tool = {
               type: "string",
               description:
                 "Literal typing, label, shortcut or app name: " +
-                appNames.join(", "),
+                appNames.join(", ") +
+                ". For target: " +
+                targets.join(", ") +
+                ".",
             },
+            id: {
+              type: "string",
+              description: "A pinned annotation's id, from mark_list.",
+            },
+            match: {
+              type: "string",
+              description:
+                "Without an id, words from the pinned annotation that is meant.",
+            },
+            shape: { type: "string", enum: shapes },
             dy: {
               type: "integer",
               minimum: -3000,
@@ -460,7 +488,7 @@ function modelTool(client, zoomInstructions = "") {
 function validate(steps) {
   if (!Array.isArray(steps) || !steps.length || steps.length > maxSteps)
     throw new InvalidStepCount(`Expected 1–${maxSteps} actions`);
-  for (const s of steps) {
+  for (const [index, s] of steps.entries()) {
     if (usesReference(s)) throw Error("Unsupported action");
     if (!s || !actions.includes(s.action))
       throw new InvalidPlan(
@@ -468,6 +496,32 @@ function validate(steps) {
         "Use only the actions that the tool lists.",
       );
     const { action: a, x, y, w, h } = s;
+    if (a === "target") {
+      const typing =
+        s.text === "message box" &&
+        steps.length === 2 &&
+        steps[1]?.action === "type";
+      if (
+        index ||
+        !targets.includes(s.text) ||
+        (steps.length > 1 && !typing) ||
+        x != null ||
+        y != null
+      )
+        throw new InvalidPlan(
+          "Unsupported action",
+          'Use target alone, with "message box", "send" or "close popup". Only "message box" may be followed by one type step.',
+        );
+    }
+    if (a.startsWith("mark_")) {
+      // Where and how large are checked against the mark that changes.
+      if (s.shape != null && !shapes.includes(s.shape))
+        throw new InvalidPlan(
+          "Unsupported action",
+          "shape is label, box or line.",
+        );
+      continue;
+    }
     if (
       ["open", "type", "press", "label"].includes(a) &&
       (typeof s.text !== "string" || !s.text || s.text.length > 5000)
@@ -533,6 +587,7 @@ function validateModel(steps) {
   return steps;
 }
 module.exports = {
+  appName,
   chineseCommands,
   cleanTranscript,
   spoken,

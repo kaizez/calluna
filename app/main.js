@@ -60,6 +60,7 @@ const { Gemini } = require("./gemini");
 const kaori = require("./kaori");
 const { Speaker, pickVoice, voiceCommand, cleanVoices } = require("./tts");
 const annotations = require("./annotations");
+const { Task } = require("./task");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
@@ -135,7 +136,7 @@ const {
   browserMessage,
 } = require("./browser-commands");
 const browser = createBrowser();
-const { Guard, needsReview, needsFocus } = require("./controls/guard");
+const { Guard, needsReview, needsFocus, mutates } = require("./controls/guard");
 const { bindScreen, jpeg, compositorDetail } = require("./controls/detail");
 const { Answer } = require("./controls/answer");
 const {
@@ -348,6 +349,8 @@ function end(kind, data) {
   // The practice in setup moves on when a request has worked.
   setup?.ended(kind);
 }
+// The request in progress, as the AI is told about it.
+const task = new Task();
 // Messages reach us translated. Keep the original to tell what went wrong.
 const originals = new Map();
 const trace = (text, values) => {
@@ -363,6 +366,7 @@ let request,
   acted = false;
 function rememberRequest(text) {
   pins.begin(text);
+  task.begin(text);
   request = {
     text,
     number: numberCommand(text, numbers.active, config.language),
@@ -603,6 +607,7 @@ function topFrame() {
   }
 }
 const guard = new Guard({
+  report: (action, ok, why) => task.record(action, ok, why),
   access: platformAccess((read) => marks.behind(() => pinMarks.behind(read))),
   scope: windowOnly,
   scrollChanged: scrollCheck(nativeImage),
@@ -1952,6 +1957,7 @@ function cancel({ keepWarm = true } = {}) {
   if (!numbers.active) clearOverlay();
 }
 function stop(message = "") {
+  task.finish(false);
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
   candidate = undefined;
@@ -2324,8 +2330,39 @@ function mark(s, center) {
 const unshown = "Couldn’t show the annotation on screen.";
 // “Pin this” or “clear annotations”, typed or heard. Drawing only.
 function annotationCommand(command) {
-  if (command.action === "pin") clearOverlay();
+  // A removed or changed mark must not linger in the passing overlay either.
+  clearOverlay();
   return pins.run(command);
+}
+// Words that are about the pins, or null.
+function annotationIntent(text) {
+  const command = annotations.parse(text, { active: pins.active });
+  return pins.handles(command) ? command : null;
+}
+// Carries out what was heard, once per request, and keeps the answer.
+function annotate(text, turn) {
+  if (turn.annotation) return turn.annotation;
+  const command = annotationIntent(text);
+  return command ? (turn.annotation = annotationCommand(command)) : null;
+}
+// A change to the pins that the model asked for. The answer is what really
+// happened, with what is pinned now.
+async function markStep({ action, id, match, text, shape, x, y, w, h }) {
+  const change = { id, target: match, text, shape, x, y, w, h };
+  let done;
+  if (action === "mark_update") done = await pins.update(change);
+  else if (action === "mark_delete") done = await pins.remove(change);
+  else if (action === "mark_create")
+    done = await pins.create({
+      action: shape ?? "label",
+      text,
+      x,
+      y,
+      w,
+      h,
+    });
+  else done = pins.result(true, "Pinned annotations.");
+  return JSON.stringify(done);
 }
 // What a live model hears. The wish to keep a mark counts while the words come
 // in. A command only counts once they are complete.
@@ -2334,11 +2371,14 @@ function heardWords(text, turn, complete) {
   if (turn !== heardTurn) {
     heardTurn = turn;
     pins.begin(text);
-  } else pins.hear(text);
+    task.begin(text);
+  } else {
+    pins.hear(text);
+    task.hear(text);
+  }
   if (!complete) return;
   if (spokenStop(text)) return void pins.clear();
-  const command = annotations.parse(text);
-  if (command) annotationCommand(command).catch(() => {});
+  return annotate(text, turn)?.catch(() => unshown);
 }
 // Opensky's own pointer glides to where it's about to act. It's kept out of
 // screenshots, or the check that nothing changed there would see it.
@@ -2498,8 +2538,25 @@ async function act(steps, localOnly = false, checkCapture) {
   if (!steps.every((s) => ["label", "line", "box", "wait"].includes(s.action)))
     acted = true;
   const current = lesson;
-  if (!current || current.editor)
-    return runBatch(steps, localOnly, undefined, checkCapture);
+  if (!current || current.editor) {
+    if (localOnly) return runBatch(steps, localOnly, undefined, checkCapture);
+    const refused = task.refuse(steps);
+    if (refused) {
+      // Nothing ran, so the same call again is no repeat.
+      if (guard.capture) guard.capture.unsent = true;
+      return refused;
+    }
+    const result = await runBatch(steps, false, undefined, checkCapture);
+    // A named target counts its own result, once it was checked.
+    const touched = guard.aiming ? [] : steps.filter(mutates);
+    if (touched.length)
+      task.record(
+        touched.map((s) => s.action).join(", "),
+        !(guard.unverified || guard.unverifiedClick || guard.skipped),
+        result,
+      );
+    return [result, touched.length && task.note()].filter(Boolean).join(" ");
+  }
   const token = epoch;
   try {
     const result = await runBatch(steps, localOnly, undefined, checkCapture);
@@ -2538,6 +2595,9 @@ async function runBatch(steps, localOnly, resolveStep, checkCapture) {
     } catch (error) {
       // Only an AI that looks at the result can decide again.
       const ai = !localOnly && !resolveStep && checkCapture;
+      // A missing app is something to tell the user, not to work around.
+      if (ai && token === epoch && error.notInstalled)
+        return `${error.message} Nothing was opened. Tell the user, and do not open another app or browser unless they agree.`;
       const again = ai && token === epoch && !reviewing();
       const ran = steps.slice(0, progress.index);
       const said = again && (await guard.lookAgain(error, ran));
@@ -2748,6 +2808,11 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     const a = s.action;
     if (token !== epoch) throw Error("Cancelled");
+    // Pinned annotations are Opensky's own windows. No input is involved.
+    if (a.startsWith("mark_")) {
+      result = [result, await markStep(s)].filter(Boolean).join(" ");
+      continue;
+    }
     const pointerInput = a.includes("click") || a === "scroll";
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
     if (voice && ownPointer && driver.typing()) guard.concurrent = true;
@@ -3332,6 +3397,7 @@ function connect() {
       config.preferences,
       memory?.context(),
       "Click inside a text box itself, not a link or button beside it, before typing. After opening an app, don’t move, resize, maximize or snap its window unless the user asks. When the user asks to keep or pin an annotation, draw it with label or box if it isn’t drawn yet. Opensky keeps it; don’t click or press anything for that.",
+      "You do the reasoning. Opensky is your hands and memory: it finds named targets, keeps pinned annotations and task state, and checks results. To change or remove an annotation use mark_update or mark_delete, never a click. In WhatsApp use the message box and send targets, and check that the chat is the right one before sending. Report what a result says; if something was not confirmed or is blocked, say exactly that.",
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
     ]
@@ -3365,7 +3431,7 @@ function connect() {
         request = undefined;
         return tr("Type browser commands in the bar.");
       }
-      const annotation = annotations.parse(text);
+      const annotation = annotationIntent(text);
       if (annotation) {
         request = undefined;
         return annotationCommand(annotation);
@@ -3376,8 +3442,17 @@ function connect() {
       return inPlace(() => runWorkflow(text, true));
     },
     controlRefs: config.shareControls === true,
-    observe: (frame, share = true) =>
-      guard.observe(frame, share && config.shareControls === true),
+    observe: async (frame, share = true) => {
+      const hints = await guard.observe(
+        frame,
+        share && config.shareControls === true,
+      );
+      return [hints, pins.describe()].filter(Boolean).join("\n");
+    },
+    // Removing or changing a mark is done before the model can click for it.
+    // Pinning waits, because the model may still have to draw the mark.
+    annotate: (text, turn) =>
+      annotationIntent(text)?.action === "pin" ? null : annotate(text, turn),
     bind: (frame) =>
       bindScreen(frame, {
         display: left.pictures.includes(frame) ? left.display : shared(),
@@ -3431,7 +3506,9 @@ function connect() {
           guard.unverified ||
           guard.unverifiedClick ||
           guard.unverifiedLaunch ||
+          task.status === "failed" ||
           lesson;
+        task.finish(!unchecked);
         finish(
           tr(message),
           acted && message.length <= 48 && !/[\n?]/.test(message)
@@ -4016,7 +4093,7 @@ ipcMain.on("command", (event, input, editor) => {
   if (waylandOnly) return waylandCommand(event, input);
   const context = kaori.parse(input);
   if (context) return kaoriCommand(context);
-  const annotation = annotations.parse(input);
+  const annotation = annotationIntent(input);
   if (annotation) return typedAnnotation(annotation);
   if (spokenStop(input)) pins.clear();
   const handled = manageLearning(input, editor);
@@ -4098,6 +4175,7 @@ ipcMain.on("next", (event, act, updateRequest) => {
     number !== undefined ||
     shortcuts.match(text, config.language) ||
     isWorkflow(text);
+  task.begin(text);
   return run(
     act === "retry" || local
       ? text

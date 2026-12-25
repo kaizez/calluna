@@ -32,7 +32,7 @@ The list is added to the preferences sent with your connection, so **the AI you 
 
 ## Annotations that stay
 
-Say or type “pin this”, “make this permanent” or “keep it there until I say stop”, or ask for a mark that way (“highlight Send and keep it there”). “Clear annotations”, “stop”, Stop or Escape removes it. With Gemini Live, a spoken command takes effect when the AI finishes its turn.
+Say or type “pin this”, “make this permanent” or “keep it there until I say stop”, or ask for a mark that way (“highlight Send and keep it there”). “Clear annotations”, “stop”, Stop or Escape removes it. A single mark can also be [changed or removed](reliability.md). With Gemini Live, a spoken command takes effect when the AI finishes its turn.
 
 ## Updates
 

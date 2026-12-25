@@ -8,6 +8,7 @@ const {
   findLabel,
 } = require("./map");
 const { referenceStep, usesReference } = require("../commands");
+const semantic = require("../semantic");
 const { unsupported } = require("../window-only");
 const { cost, needsHand } = require("./cost");
 
@@ -213,6 +214,7 @@ class Guard {
     anyFrame,
     untouched = () => false,
     pressed = () => false,
+    report = () => {},
   }) {
     Object.assign(this, {
       access,
@@ -238,7 +240,9 @@ class Guard {
       anyFrame,
       untouched,
       pressed,
+      report,
     });
+    this.aiming = false;
     this.reset();
   }
   asks(step, item, kind) {
@@ -639,6 +643,8 @@ class Guard {
           capture.goal = null;
         }
       }
+      if (!region && steps[0]?.action === "target")
+        return this.aim(capture, steps, dispatch, check);
       const { steps: now, note } = upToNextLook(steps);
       const result = await dispatch(now, check, region);
       return note ? [result, note].filter(Boolean).join(" ") : result;
@@ -654,6 +660,57 @@ class Guard {
     };
     run.unsent = unsent;
     return run;
+  }
+  // A step that names a control instead of a point. It is looked up now, and
+  // then goes the way of any other click, with its checks and questions.
+  async aim(capture, [step, ...rest], dispatch, check) {
+    const name = step.text;
+    const found = await semantic.discover(this, name);
+    check();
+    if (capture !== this.capture || capture.observation !== this.observation)
+      stale();
+    let item = found.item;
+    const button = name !== "message box";
+    if (
+      item &&
+      button &&
+      ((await this.access.run("matches", item.target)) !== true ||
+        hit(found.items, center(item).x, center(item).y) !== item)
+    )
+      item = null;
+    check();
+    if (!item) {
+      capture.unsent = true;
+      const why = found.why ?? "That control changed before it could be used.";
+      this.report("target " + name, false, why);
+      return why + " Nothing was sent. Look at the new image.";
+    }
+    const click = {
+      action: "click",
+      effect: name === "send" ? "send" : step.effect,
+      ...center(item),
+    };
+    capture.observation.map = Promise.resolve(found.items);
+    // A text box has no native press, so only a button is bound by identity.
+    if (button) capture.goal = { step: click, item, semantic: true };
+    let result;
+    // The result is counted once, here, after the window was looked at again.
+    this.aiming = true;
+    try {
+      result = await dispatch([click, ...rest], check);
+    } finally {
+      capture.goal = null;
+      this.aiming = false;
+    }
+    if (capture.unsent || this.unverified || this.skipped) {
+      this.report("target " + name, false, result);
+      return result;
+    }
+    // Only the box was chosen. There's no text to confirm yet.
+    if (name === "message box" && !rest.length) return result;
+    const after = await semantic.confirm(this, name, item);
+    this.report("target " + name, after.ok, after.text);
+    return [result, after.text].filter(Boolean).join(" ");
   }
   // An app can react after the time it was given. Its result still counts then.
   notice(frame) {
@@ -1171,7 +1228,8 @@ class Guard {
       this.looks >= 2 ||
       // Someone allowed exactly what they saw.
       this.answered ||
-      capture?.goal ||
+      // A named target is looked up again, so it may be decided again.
+      (capture?.goal && !capture.goal.semantic) ||
       this.scope?.active
     )
       return null;

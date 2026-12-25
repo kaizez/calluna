@@ -10,6 +10,11 @@ const office = (exe) => [
 const chrome = "Google/Chrome/Application/chrome.exe";
 const apps = {
   chrome: { label: "Google Chrome", paths: [chrome], user: chrome },
+  zen: {
+    label: "Zen Browser",
+    paths: ["Zen Browser/zen.exe"],
+    user: ["Zen Browser/zen.exe", "Programs/Zen Browser/zen.exe"],
+  },
   edge: {
     label: "Microsoft Edge",
     paths: ["Microsoft/Edge/Application/msedge.exe"],
@@ -86,12 +91,15 @@ async function openWindowsApp(
       env["ProgramFiles(x86)"],
     ]))
       for (const relative of app.paths) add(root, relative);
-    if (app.user) add(env.LOCALAPPDATA, app.user);
+    for (const relative of [app.user ?? []].flat())
+      add(env.LOCALAPPDATA, relative);
   }
   const file = candidates.find(exists);
   if (!file)
-    throw Error(
-      app.label + " was not found in a standard Windows installation.",
+    // Nothing else is opened in its place.
+    throw Object.assign(
+      Error(app.label + " was not found in a standard Windows installation."),
+      { notInstalled: app.label },
     );
   try {
     const child = run(file, args, {
