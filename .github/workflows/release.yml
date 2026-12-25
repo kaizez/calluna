@@ -73,5 +73,5 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           (cd release && sha256sum * > SHA256SUMS.txt)
           gh release create "v$version" release/* --target "$GITHUB_SHA" --latest \
-            --title "Opensky $version with spoken replies and Kaori context" \
-            --notes "Opensky $version: editable annotations, WhatsApp message box and Send targets, bounded task recovery, Zen Browser and safer popup handling. See docs/reliability.md. Windows x64, not code signed."
+            --title "Opensky $version with a natural voice option" \
+            --notes "Opensky $version: optional Kokoro natural voice for spoken replies. Type kaori voice install in the bar (354 MB). Until then replies use the Windows voice. See docs/kokoro.md. Windows x64, not code signed."

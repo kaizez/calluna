@@ -759,12 +759,54 @@ function record(seconds) {
 }
 // Reads a reply aloud with a voice from this computer.
 let utterance;
+// Kokoro sends sound in pieces. None of a reply that was cut short plays late.
+let player,
+  cut = 0;
 function hush() {
   if (!utterance) return;
-  const { id } = utterance;
+  const { id, sources } = utterance;
   utterance = null;
-  speechSynthesis.cancel();
+  if (sources) {
+    cut = id;
+    for (const source of sources) source.stop();
+  } else speechSynthesis.cancel();
   sky.send("spoke", id);
+}
+function play({ id, audio, rate, more }) {
+  if (id <= cut) return;
+  if (utterance?.id !== id) {
+    hush();
+    utterance = { id, sources: new Set(), at: 0 };
+  }
+  const reply = utterance;
+  const finish = () => {
+    if (utterance !== reply || reply.more || reply.sources.size) return;
+    utterance = null;
+    sky.send("spoke", id);
+  };
+  reply.more = more;
+  try {
+    if (audio) {
+      player ||= new AudioContext();
+      player.resume();
+      const buffer = player.createBuffer(1, audio.length, rate);
+      buffer.copyToChannel(audio, 0);
+      const source = player.createBufferSource();
+      source.buffer = buffer;
+      source.connect(player.destination);
+      source.onended = () => {
+        reply.sources.delete(source);
+        finish();
+      };
+      const at = Math.max(player.currentTime, reply.at);
+      source.start(at);
+      reply.sources.add(source);
+      reply.at = at + buffer.duration;
+    }
+    finish();
+  } catch {
+    hush();
+  }
 }
 // The voices installed on this computer. They can arrive a moment after start.
 const installed = () => globalThis.speechSynthesis?.getVoices?.() ?? [];
@@ -778,7 +820,9 @@ function reportVoices() {
 }
 globalThis.speechSynthesis?.addEventListener?.("voiceschanged", reportVoices);
 reportVoices();
-function speak({ id, text, language, voice }) {
+function speak(reply) {
+  const { id, text, language, voice } = reply;
+  if (text === undefined) return play(reply);
   hush();
   if (!window.speechSynthesis) return sky.send("spoke", id);
   const speech = new SpeechSynthesisUtterance(text);

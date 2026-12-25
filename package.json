@@ -92,7 +92,8 @@
         "assets/**",
         "!node_modules/@tesseract.js-data/eng/4.0.0/**",
         "!node_modules/@koromix/koffi-win32-*/**",
-        "!node_modules/@koromix/koffi-linux-*/**"
+        "!node_modules/@koromix/koffi-linux-*/**",
+        "!node_modules/sherpa-onnx-*/**"
       ]
     },
     "win": {
@@ -124,6 +125,9 @@
             "opensky-controls.exe"
           ]
         }
+      ],
+      "asarUnpack": [
+        "node_modules/sherpa-onnx-win-x64/**"
       ],
       "signExts": [
         ".node",
@@ -163,7 +167,8 @@
         "assets/**",
         "!node_modules/@tesseract.js-data/eng/4.0.0/**",
         "!node_modules/koffi/**",
-        "!node_modules/@koromix/**"
+        "!node_modules/@koromix/**",
+        "!node_modules/sherpa-onnx-*/**"
       ],
       "extraResources": [
         "packaging/omarchy/opensky.lua",
@@ -197,6 +202,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "electron-updater": "6.8.11",
     "koffi": "^3.5.0",
+    "sherpa-onnx-node": "1.13.8",
     "tesseract-wasm": "0.11.0",
     "ws": "^8.23.2"
   },

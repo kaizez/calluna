@@ -180,6 +180,12 @@ function parse(input) {
   if ((found = /^speech (on|off)[.!?]?$/i.exec(rest)))
     return { action: "speech", on: found[1].toLowerCase() === "on" };
   if (/^voices[.!?]?$/i.test(rest)) return { action: "voices" };
+  if ((found = /^voice (install|cancel|status)[.!?]?$/i.exec(rest)))
+    return { action: found[1].toLowerCase() };
+  if ((found = /^voice provider(?: (.+?))?[.!?]?$/i.exec(rest)))
+    return found[1]
+      ? { action: "provider", provider: found[1].toLowerCase() }
+      : { action: "status" };
   if ((found = /^voice (.+?)[.!?]?$/i.exec(rest)))
     return { action: "voice", name: found[1] };
   return { action: "help" };
@@ -217,7 +223,7 @@ function answer(store, command) {
         : { text: "Kaori has nothing by that name." };
     default:
       return {
-        text: "Type: kaori remember NAME means MEANING · kaori recall NAME · kaori list · kaori forget NAME · kaori speech on or off · kaori voices · kaori voice NAME or auto",
+        text: "Type: kaori remember NAME means MEANING · kaori recall NAME · kaori list · kaori forget NAME · kaori speech on or off · kaori voices · kaori voice NAME or auto · kaori voice provider kokoro, windows or auto · kaori voice install, status or cancel",
       };
   }
 }

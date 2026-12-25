@@ -57,6 +57,8 @@ Enter a key when you connect your server, if it needs one, or set both `OPENSKY_
 
 ### Local connections
 
+Spoken replies are made on your computer. In the Windows app, typing `kaori voice install` downloads the optional [Kokoro voice](docs/kokoro.md) from huggingface.co, which sees your IP address and which files you fetch. The files come from one pinned revision, are checked with SHA-256 and are kept in the `voices` folder of Opensky’s data folder. The model runs in a separate process that gets only the words to read and no keys, using the `sherpa-onnx-node` library. Your choice of voice and provider is saved with your preferences.
+
 The macOS and Windows apps include a Whisper server. It starts when you first use voice, listens only on IPv4 loopback at a random port and secret path, and exits with Opensky. It needs no network access and doesn't save your audio. The local vision server in those versions works the same way. It starts only if you choose **Keep it on this Mac** or **this PC**, and has no web page, no tools and no access to your files beyond the model.
 
 Use [trusted local servers](docs/local.md). Disable Ollama cloud features and Studio network sharing for offline use. Opensky restricts these requests to IPv4 loopback, rejects redirects and checks model metadata. The checks can catch a wrong server or model. They can’t authenticate another program running under your account. Keep other users and untrusted software away from the ports. The initial model and server downloads require internet access.

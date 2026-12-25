@@ -433,6 +433,8 @@ On Linux, setup checks for Whisper on this computer. It checks again when you re
 
 When detecting the start of a local request, Opensky limits how much a short noise like a key tap counts. The audio itself stays the same. If the bundled Whisper takes 300 ms or more to warm up or transcribe a clip, Opensky skips word previews until it sees a faster result. A preview still running when you pause gives way to your final words. On a slow warm-up, slow reading or timeout, the bundled recognizer processes less padding on the next short command. It still receives the whole clip. Opensky never resends a timed-out clip.
 
+**Spoken replies.** Opensky reads its final reply aloud with a voice on your computer. On Windows you can install [Kokoro](docs/kokoro.md), a more natural voice, by typing `kaori voice install`. `kaori voice provider` and `kaori voice NAME` choose who reads, and `kaori speech off` turns it off.
+
 **Which language you speak.** On **Automatic**, Opensky expects the language you spoke last, and at first the language of your computer. If a sentence sounds like another one, Opensky reads it again in that language. A short request can sound like almost any language: the small speech model takes “Abre Chrome” for Polish. So the languages your computer is set to count for more. Words that are common on a computer, such as “tab” and “browser”, help in English, Arabic, Hindi, Japanese and Korean, each only in its own language. [The results](docs/fast-voice.md#how-well-it-hears) are in the voice guide.
 
 **Stopping by voice.** When Whisper turns your speech into text locally, say “Stop” or “Stop listening” on its own. Opensky waits for the end of the sentence so you can still say “Stop the video”. During a spoken approval, “Stop” declines that action. Press **Stop** to end the session immediately, including when the AI hears you directly or speech recognition misses a word.
@@ -455,6 +457,8 @@ When detecting the start of a local request, Opensky limits how much a short noi
 | **VOICE-12** | A final, standalone local voice command to stop ends the current session without a new picture, model request or desktop action. A partial transcript, typed message or late result from an older turn cannot trigger it. |
 | **VOICE-13** | When speech is turned into text on your computer, only recognized words interrupt a request that’s under way. No new step starts until it’s clear whether a sound was speech. If that can’t be found out, the request stops and the bar says why. **Stop** and Esc never wait for that. |
 | **VOICE-14** | On **Automatic**, you can change languages from one request to the next. The languages your computer is set to only decide when it isn’t clear which one you spoke. A language chosen in Settings is always the one that’s used. |
+| **VOICE-15** | A spoken reply is read once, by one voice on your computer. Its words are never sent to a speech service. The microphone is muted while it plays, and anything new cuts it short, including one that’s still being made. A spoken reply never starts, changes or confirms an action. |
+| **VOICE-16** | The Kokoro voice is downloaded only when you type the command, from one pinned source, and each file is checked before use. Until it’s installed Opensky says so and uses the computer’s voice. Starting Opensky never downloads or loads it. |
 
 ### Screens
 
@@ -470,7 +474,7 @@ When detecting the start of a local request, Opensky limits how much a short noi
 </tr>
 </table>
 
-**Code and tests.** [audio.js](app/audio.js) reads the microphone, [speech.js](app/speech.js) notices where a sentence starts and ends, and [whisper.js](app/whisper.js) runs the speech program. [local-services.js](app/local-services.js) talks to it. Tests: [whisper](test/whisper.test.js), [early transcription](test/early-transcription.test.js), [local services](test/local-services.test.js). [check-voice.js](scripts/check-voice.js) measures how well it hears spoken requests in a quiet and a noisy room.
+**Code and tests.** [audio.js](app/audio.js) reads the microphone, [speech.js](app/speech.js) notices where a sentence starts and ends, and [whisper.js](app/whisper.js) runs the speech program. [local-services.js](app/local-services.js) talks to it. [tts.js](app/tts.js) reads replies, with [kokoro.js](app/kokoro.js) and [kokoro-worker.js](app/kokoro-worker.js) for the optional voice. Tests: [spoken replies](test/tts.test.js), [Kokoro](test/kokoro.test.js), [whisper](test/whisper.test.js), [early transcription](test/early-transcription.test.js), [local services](test/local-services.test.js). [check-voice.js](scripts/check-voice.js) measures how well it hears spoken requests in a quiet and a noisy room.
 
 ## Built-in commands
 

@@ -154,6 +154,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
         fakeBar.take = media;
       }
       if (fakeBar.options.memory) memory = fakeBar.options.memory;
+      if (fakeBar.options.kokoro) kokoro = fakeBar.options.kokoro;
       fakeBar.listen = () => (voice = true);
       fakeBar.uncertain = () => {
         guard.unverified = true;
@@ -1088,6 +1089,46 @@ test("Kaori context reaches the AI and its reply is spoken", async (t) => {
   t.after(() => command.stop());
   require("electron").ipcMain.emit("audio", {}, Buffer.from([1, 2]));
   assert.deepEqual(heard, [[0, 0]]);
+});
+
+test("one voice reads a reply: Kokoro when installed, else the computer’s", async (t) => {
+  let client;
+  class Client {
+    constructor(_, callbacks) {
+      client = callbacks;
+    }
+    async ask() {}
+    interrupt() {}
+    close() {}
+  }
+  let installed = true;
+  const made = [];
+  const spoken = [];
+  const command = loadCommand(t, Client, {}, () => ({ x: 0, y: 0 }), {
+    kokoro: {
+      installed: () => installed,
+      state: () => (installed ? "ready" : "missing"),
+      generate: async (text, speaker) => {
+        made.push([text, speaker]);
+        return { samples: new Float32Array(2400), rate: 24000 };
+      },
+    },
+    spoke: (speech) => spoken.push(speech),
+  });
+  const reply = async () => {
+    await command({}, "open Jellyfin");
+    client.done("Opened Jellyfin.");
+    await new Promise(setImmediate);
+  };
+  await reply();
+  assert.deepEqual(made, [["Opened Jellyfin.", 3]]);
+  assert.equal(spoken.length, 1);
+  assert.ok(spoken[0].audio && !spoken[0].text);
+  installed = false;
+  await reply();
+  assert.equal(made.length, 1);
+  assert.equal(spoken.length, 2);
+  assert.equal(spoken[1].text, "Opened Jellyfin.");
 });
 
 test("annotation commands stay on this computer", async (t) => {

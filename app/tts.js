@@ -1,5 +1,7 @@
-// Spoken replies use the voice that comes with the computer. It only reads the
-// final reply aloud. It never starts, changes or confirms an action.
+// Spoken replies use the voice that comes with the computer, or Kokoro once its
+// voice pack is installed. Either only reads the final reply aloud. It never
+// starts, changes or confirms an action.
+const kokoro = require("./kokoro");
 const limit = 400;
 // While Opensky talks, the AI hears silence, so it can't answer itself. The
 // tail lets the room go quiet.
@@ -106,32 +108,210 @@ function voiceCommand(voices, command, chosen) {
   };
 }
 
+// Short pieces, so that sound starts before a long reply is all made.
+function pieces(text, size = 160) {
+  const out = [];
+  for (let part of text.match(/.+?(?:[.!?](?=\s|$)|[。！？；]|$)\s*/g) ?? []) {
+    while (part.length > size) {
+      const cut = part.slice(0, size);
+      const at =
+        Math.max(cut.lastIndexOf(" ") + 1, cut.lastIndexOf("，") + 1) || size;
+      out.push(part.slice(0, at));
+      part = part.slice(at);
+    }
+    // The first piece stays on its own, to be heard soonest.
+    if (out.length > 1 && out.at(-1).length + part.length <= size)
+      out[out.length - 1] += part;
+    else out.push(part);
+  }
+  return out.map((p) => p.trim()).filter(Boolean);
+}
+
 class Speaker {
-  constructor({ send, now = () => performance.now() }) {
+  constructor({ send, now = () => performance.now(), generate, wait = 20000 }) {
     this.send = send;
     this.now = now;
+    this.generate = generate;
+    this.wait = wait;
     this.id = 0;
     this.until = 0;
   }
-  say(text, language, voice) {
+  // `speaker` is a Kokoro voice. Without one the computer's own voice reads.
+  say(text, language, voice, speaker) {
     const words = speakable(text);
     if (!words) return;
+    const id = ++this.id;
+    if (speaker === undefined || !this.generate)
+      return this.system(id, words, language, voice);
+    // Deaf from now on, so nothing new starts while the sound is being made.
+    this.until = this.now() + this.wait;
+    return this.natural(id, words, language, voice, speaker);
+  }
+  system(id, words, language, voice) {
     // Some voices never say that they finished. Don't stay deaf for good.
     this.until = this.now() + 3000 + words.length * 120;
-    this.send({
-      id: ++this.id,
-      text: words,
-      language,
-      ...(voice && { voice }),
-    });
+    this.send({ id, text: words, language, ...(voice && { voice }) });
+  }
+  async natural(id, words, language, voice, speaker) {
+    const parts = pieces(words);
+    let ends = 0,
+      slack = 0;
+    for (let i = 0; i < parts.length; i++) {
+      let sound;
+      try {
+        sound = await this.generate(parts[i], speaker);
+      } catch {
+        if (id !== this.id) return;
+        // Exactly one voice reads a reply. Switch only before any was heard.
+        if (!i) this.system(id, words, language, voice);
+        else this.send({ id, more: false });
+        return;
+      }
+      // Stopped, or replaced by a newer reply.
+      if (id !== this.id) return;
+      const more = i + 1 < parts.length;
+      const length = (sound.samples.length / sound.rate) * 1000;
+      ends = Math.max(ends, this.now()) + length;
+      // The bar says when it finished. This only covers a bar that never does,
+      // so leave room for a speaker that is slow to wake.
+      slack += length / 2;
+      this.until = ends + slack + (more ? this.wait : 5000);
+      this.send({ id, audio: sound.samples, rate: sound.rate, more });
+    }
   }
   finished(id) {
-    if (id === this.id) this.until = Math.min(this.until, this.now() + tail);
+    if (id === this.id) this.hushed();
+  }
+  // Something new cuts the reply short, including one still being made.
+  cancel() {
+    this.id++;
+    this.hushed();
+  }
+  hushed() {
+    this.until = Math.min(this.until, this.now() + tail);
   }
   // Microphone sound, or the same length of silence while Opensky talks.
   filter(bytes) {
     return this.now() < this.until ? Buffer.alloc(bytes.byteLength) : bytes;
   }
+}
+
+const missing =
+  "Kokoro unavailable — install voice pack. Type kaori voice install (" +
+  kokoro.megabytes +
+  " MB from huggingface.co).";
+const unsupported = "Kokoro is only available in Opensky for Windows.";
+
+function kokoroStatus(engine) {
+  switch (engine?.state() ?? "unsupported") {
+    case "ready":
+      return "Kokoro is installed.";
+    case "downloading":
+      return (
+        "Kokoro voice pack is downloading: " +
+        engine.percent() +
+        "%. Type kaori voice cancel to stop."
+      );
+    case "missing":
+      return engine.failed
+        ? "Kokoro download failed (" + engine.failed + "). " + missing
+        : missing;
+    default:
+      return unsupported;
+  }
+}
+
+// Every “kaori voice…” command. `save` is what to keep in the preferences.
+function voiceSettings(command, { voices, config, engine }) {
+  const provider = ["kokoro", "windows"].includes(config.voiceProvider)
+    ? config.voiceProvider
+    : "auto";
+  const ready = engine?.state() === "ready";
+  const using = (wanted) =>
+    wanted !== "windows" && ready
+      ? "Replies use Kokoro for English and Chinese, and the computer’s voice otherwise."
+      : "Replies use the computer’s voice.";
+  const status = (wanted = provider) =>
+    "Voice provider: " +
+    wanted +
+    ". " +
+    using(wanted) +
+    "\n" +
+    kokoroStatus(engine);
+  switch (command.action) {
+    case "status":
+      return { text: status() };
+    case "install": {
+      if (!engine?.supported) return { text: unsupported };
+      if (ready) return { text: "Kokoro is already installed." };
+      engine.install();
+      return { text: kokoroStatus(engine) };
+    }
+    case "cancel":
+      if (engine?.state() !== "downloading")
+        return { text: "Nothing is downloading." };
+      engine.cancel();
+      return { text: "Download stopped. kaori voice install continues it." };
+    case "provider": {
+      const wanted = command.provider;
+      if (!["kokoro", "windows", "auto"].includes(wanted))
+        return { text: "Type: kaori voice provider kokoro, windows or auto" };
+      return { save: { voiceProvider: wanted }, text: status(wanted) };
+    }
+    case "voices": {
+      const system = voiceCommand(voices, command, config.speakVoice).text;
+      if (!ready) return { text: system + "\n" + kokoroStatus(engine) };
+      const english = config.kokoroVoice || kokoro.defaults.en;
+      const chinese = config.kokoroChineseVoice || kokoro.defaults.zh;
+      return {
+        text: [
+          "Kokoro: " +
+            kokoro.voices
+              .map((v) =>
+                v === english || v === chinese ? v + " (selected)" : v,
+              )
+              .join(", "),
+          "Computer:",
+          system,
+        ].join("\n"),
+      };
+    }
+  }
+  const name = command.name.trim().toLowerCase();
+  if (name === "auto")
+    return {
+      save: { speakVoice: "", kokoroVoice: "", kokoroChineseVoice: "" },
+      text: "Kaori picks the voice automatically.",
+    };
+  const natural = kokoro.findVoice(name);
+  // A full Kokoro name can't mean a computer voice.
+  if (natural && (ready || natural === name)) {
+    if (!ready) return { text: kokoroStatus(engine) };
+    return {
+      save: {
+        [natural.startsWith("z") ? "kokoroChineseVoice" : "kokoroVoice"]:
+          natural,
+        ...(provider === "windows" && { voiceProvider: "auto" }),
+      },
+      text:
+        "Voice set to Kokoro " +
+        natural +
+        (provider === "windows" ? ". Voice provider is now auto." : ""),
+    };
+  }
+  const found = voiceCommand(voices, command, config.speakVoice);
+  if (found.voice === undefined) return found;
+  return {
+    save: {
+      speakVoice: found.voice,
+      ...(ready && provider !== "windows" && { voiceProvider: "windows" }),
+    },
+    text:
+      found.text +
+      (ready && provider !== "windows"
+        ? ". Voice provider is now windows."
+        : ""),
+  };
 }
 
 module.exports = {
@@ -141,4 +321,7 @@ module.exports = {
   cleanVoices,
   pickVoice,
   voiceCommand,
+  voiceSettings,
+  kokoroStatus,
+  pieces,
 };

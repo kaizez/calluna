@@ -83,6 +83,7 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     "/app/controls/linux.js",
     "/app/controls/windows.js",
     "/app/label-worker.js",
+    "/app/kokoro-worker.js",
     "/node_modules/tesseract-wasm/dist/tesseract-core.wasm",
     "/node_modules/tesseract-wasm/dist/tesseract-core-fallback.wasm",
     "/node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
@@ -116,6 +117,22 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
         name +
         ". Install dependencies on the target platform before packaging.",
     );
+  // The optional Kokoro voice needs its runtime outside the archive.
+  const sherpa = join(
+    root,
+    "app.asar.unpacked",
+    "node_modules",
+    "sherpa-onnx-win-x64",
+  );
+  const speech = [
+    "sherpa-onnx.node",
+    "sherpa-onnx-c-api.dll",
+    "onnxruntime.dll",
+  ].map((file) => join(sherpa, file));
+  if (electronPlatformName === "win32" && cpu === "x64") {
+    for (const file of speech)
+      if (!existsSync(file)) throw Error("Missing voice runtime: " + file);
+  }
   if (electronPlatformName === "win32") {
     if (cpu === "x64" && ported.length < 2)
       console.warn(
@@ -124,6 +141,7 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     for (const [file, machine] of [
       [join(root, "..", "Opensky.exe"), cpu],
       [binding, cpu],
+      ...(cpu === "x64" ? speech.map((file) => [file, cpu]) : []),
       [join(root, "llama", "llama-server.exe"), cpu],
       ...require("../app/whisper")
         .programs("win32", cpu)

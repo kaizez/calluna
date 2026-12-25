@@ -5,6 +5,7 @@ const {
   ipcMain,
   screen,
   desktopCapturer,
+  utilityProcess,
   session,
   systemPreferences,
   safeStorage,
@@ -58,7 +59,14 @@ const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
 const kaori = require("./kaori");
-const { Speaker, pickVoice, voiceCommand, cleanVoices } = require("./tts");
+const {
+  Speaker,
+  pickVoice,
+  voiceSettings,
+  kokoroStatus,
+  cleanVoices,
+} = require("./tts");
+const { Kokoro, speakerFor } = require("./kokoro");
 const annotations = require("./annotations");
 const { Task } = require("./task");
 const LocalVision = require("./local-vision");
@@ -285,10 +293,33 @@ let config = {},
   barReady = false,
   startedAtLogin = false;
 let toBar = (...message) => bar.webContents.send(...message);
-const ui = (name, data) => bar && !bar.isDestroyed() && toBar("ui", name, data);
+const ui = (name, data) => {
+  // What cuts a spoken reply short in the bar also drops one still being made.
+  if (
+    ["reset", "cancel", "opened"].includes(name) ||
+    ((name === "busy" || name === "review") && data)
+  )
+    speaker.cancel();
+  return bar && !bar.isDestroyed() && toBar("ui", name, data);
+};
 // Kaori context, loaded once the app knows where its data lives.
 let memory;
-const speaker = new Speaker({ send: (speech) => ui("speak", speech) });
+const speaker = new Speaker({
+  send: (speech) => ui("speak", speech),
+  generate: (text, voice) => kokoro.generate(text, voice),
+});
+// The optional natural voice. Making it looks at no files and starts nothing.
+let kokoro;
+function kokoroProcess() {
+  const env = {};
+  // No keys or tokens go to the voice process.
+  for (const key of ["SystemRoot", "windir", "TEMP", "TMP", "PATH"])
+    if (process.env[key]) env[key] = process.env[key];
+  return utilityProcess.fork(path.join(__dirname, "kokoro-worker.js"), [], {
+    env,
+    serviceName: "Opensky voice",
+  });
+}
 function sayAloud(message) {
   if (config.speakReplies === false) return;
   const language = languageCode(config.language);
@@ -296,6 +327,17 @@ function sayAloud(message) {
     message,
     language,
     pickVoice(voices, config.speakVoice, language, message)?.name,
+    kokoro?.installed()
+      ? speakerFor(
+          {
+            provider: config.voiceProvider,
+            english: config.kokoroVoice,
+            chinese: config.kokoroChineseVoice,
+          },
+          language,
+          message,
+        )
+      : undefined,
   );
 }
 // “kaori …” typed in the bar. It runs here and never reaches the AI.
@@ -308,10 +350,19 @@ function kaoriCommand(command) {
       changed: true,
       text: command.on ? "Spoken replies are on." : "Spoken replies are off.",
     };
-  } else if (command.action === "voices" || command.action === "voice") {
-    result = voiceCommand(voices, command, config.speakVoice);
-    if (result.voice !== undefined)
-      write({ ...config, speakVoice: result.voice });
+    if (
+      command.on &&
+      config.voiceProvider !== "windows" &&
+      !kokoro?.installed()
+    )
+      result.text += "\n" + kokoroStatus(kokoro);
+  } else if (
+    ["voices", "voice", "provider", "install", "cancel", "status"].includes(
+      command.action,
+    )
+  ) {
+    result = voiceSettings(command, { voices, config, engine: kokoro });
+    if (result.save) write({ ...config, ...result.save });
   } else {
     try {
       result = kaori.answer(memory, command);
@@ -4351,6 +4402,7 @@ function cleanup() {
   auth?.close();
   auth = null;
   whisper?.close();
+  kokoro?.close();
   onDevice?.close();
   setup?.close();
 }
@@ -4370,6 +4422,11 @@ else
     memory = new kaori.Kaori(
       path.join(app.getPath("userData"), "kaori-context.json"),
     );
+    kokoro = new Kokoro({
+      folder: path.join(app.getPath("userData"), "voices", "kokoro-v1.0"),
+      fork: kokoroProcess,
+      supported: windows && process.arch === "x64",
+    });
     if (driver.gnome) {
       const file = path.join(app.getPath("userData"), "gnome-session");
       driver.portal.token = {
