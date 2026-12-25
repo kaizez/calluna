@@ -766,11 +766,28 @@ function hush() {
   speechSynthesis.cancel();
   sky.send("spoke", id);
 }
-function speak({ id, text, language }) {
+// The voices installed on this computer. They can arrive a moment after start.
+const installed = () => globalThis.speechSynthesis?.getVoices?.() ?? [];
+function reportVoices() {
+  const list = installed().map((v) => ({
+    name: v.name,
+    lang: v.lang,
+    local: v.localService,
+  }));
+  if (list.length) sky.send("voices", list);
+}
+globalThis.speechSynthesis?.addEventListener?.("voiceschanged", reportVoices);
+reportVoices();
+function speak({ id, text, language, voice }) {
   hush();
   if (!window.speechSynthesis) return sky.send("spoke", id);
   const speech = new SpeechSynthesisUtterance(text);
   if (language && language !== "auto") speech.lang = language;
+  const chosen = voice && installed().find((v) => v.name === voice);
+  if (chosen) {
+    speech.voice = chosen;
+    speech.lang = chosen.lang;
+  }
   speech.onend = speech.onerror = () => {
     if (utterance?.speech === speech) utterance = null;
     sky.send("spoke", id);

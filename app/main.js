@@ -58,7 +58,8 @@ const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
 const kaori = require("./kaori");
-const { Speaker } = require("./tts");
+const { Speaker, pickVoice, voiceCommand, cleanVoices } = require("./tts");
+const annotations = require("./annotations");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
@@ -143,6 +144,8 @@ const {
   keepFront,
   LastApp,
   settledWindow,
+  slowApps,
+  windowArrives,
 } = require("./controls/front");
 const { Numbers, numberCommand } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
@@ -286,8 +289,13 @@ const ui = (name, data) => bar && !bar.isDestroyed() && toBar("ui", name, data);
 let memory;
 const speaker = new Speaker({ send: (speech) => ui("speak", speech) });
 function sayAloud(message) {
-  if (config.speakReplies !== false)
-    speaker.say(message, languageCode(config.language));
+  if (config.speakReplies === false) return;
+  const language = languageCode(config.language);
+  speaker.say(
+    message,
+    language,
+    pickVoice(voices, config.speakVoice, language, message)?.name,
+  );
 }
 // “kaori …” typed in the bar. It runs here and never reaches the AI.
 function kaoriCommand(command) {
@@ -299,6 +307,10 @@ function kaoriCommand(command) {
       changed: true,
       text: command.on ? "Spoken replies are on." : "Spoken replies are off.",
     };
+  } else if (command.action === "voices" || command.action === "voice") {
+    result = voiceCommand(voices, command, config.speakVoice);
+    if (result.voice !== undefined)
+      write({ ...config, speakVoice: result.voice });
   } else {
     try {
       result = kaori.answer(memory, command);
@@ -311,6 +323,16 @@ function kaoriCommand(command) {
   if (result.changed) stop();
   end("reply", result.text);
 }
+async function typedAnnotation(command) {
+  if (reviewing()) return;
+  const text = await annotationCommand(command);
+  // A request that is still working keeps the bar.
+  if (busy) return;
+  request = undefined;
+  end("reply", text);
+}
+// Voices installed on this computer, as the bar lists them.
+let voices = [];
 // What the menu says while something happens.
 let doingNow = "";
 const status = (text) => {
@@ -340,6 +362,7 @@ const trace = (text, values) => {
 let request,
   acted = false;
 function rememberRequest(text) {
+  pins.begin(text);
   request = {
     text,
     number: numberCommand(text, numbers.active, config.language),
@@ -487,6 +510,20 @@ const shared = () => {
 };
 const apiKey = () => readKey(provider(), config, safeStorage, providerEnv);
 const marks = new MarkVisibility(() => overlay);
+// Pinned annotations have their own window, made when the first one is pinned.
+let pinWindow;
+const pinMarks = new MarkVisibility(() => pinWindow);
+const pins = new annotations.Pins({
+  draw: drawPin,
+  erase() {
+    if (pinWindow && !pinWindow.isDestroyed())
+      pinWindow.webContents.send("clear");
+  },
+  wipe() {
+    if (pinWindow && !pinWindow.isDestroyed()) pinWindow.destroy();
+    pinWindow = undefined;
+  },
+});
 const monitorPixels = (display) => {
   // A selected window already has a native frame. It needn't fill a monitor.
   if (windowOnly.active) {
@@ -566,7 +603,7 @@ function topFrame() {
   }
 }
 const guard = new Guard({
-  access: platformAccess((read) => marks.behind(read)),
+  access: platformAccess((read) => marks.behind(() => pinMarks.behind(read))),
   scope: windowOnly,
   scrollChanged: scrollCheck(nativeImage),
   multiple,
@@ -1720,6 +1757,7 @@ function watchEscape() {
   if (!globalShortcut.isRegistered("Escape"))
     globalShortcut.register("Escape", () => {
       const now = Date.now();
+      pins.clear();
       if (now - escapeTime < 1000) {
         stop();
         hideBar();
@@ -2217,34 +2255,90 @@ async function captureMedia(kind, arg) {
 }
 // The overlay needs only the offset on its own screen. Keep the native
 // desktop origin and any accessibility data in the main process.
-function sendMark(step, point, bounds) {
-  if (!point) return overlay.webContents.send("mark", step);
+function sendMark(step, point, bounds, win = overlay) {
+  if (!point) return win.webContents.send("mark", step);
   const x = point.x - bounds.x,
     y = point.y - bounds.y;
   if (!(x >= 0 && y >= 0 && x < bounds.width && y < bounds.height))
     throw Error("Display changed. Ask again.");
-  overlay.webContents.send("mark", step, { x, y });
+  win.webContents.send("mark", step, { x, y });
 }
 // Marks from an earlier request can still be up on another screen.
 function coverScreen() {
   const { bounds } = shared();
   const now = overlay.isVisible() && overlay.getBounds?.();
-  if (now && ["x", "y"].every((k) => now[k] === bounds[k])) return;
+  if (now && ["x", "y", "width", "height"].every((k) => now[k] === bounds[k]))
+    return;
   overlay.setBounds(bounds);
   // Between displays with another scale, Windows sizes a window for the old one.
   if (windows && multiple()) overlay.setBounds(bounds);
 }
-function mark(s, center) {
-  if (!overlay || overlay.isDestroyed()) return;
-  coverScreen();
-  marks.show();
+function paint(win, s, center) {
   if (windows && s.action === "label") {
     const bounds = monitorPixels(shared());
-    sendMark(s, center ?? gridPoint(bounds, s), bounds);
-  } else sendMark(s);
+    sendMark(s, center ?? gridPoint(bounds, s), bounds, win);
+  } else sendMark(s, undefined, undefined, win);
+}
+// One pinned annotation, on the screen that is shared now.
+async function drawPin({ step, center }) {
+  if (!pinWindow || pinWindow.isDestroyed()) {
+    pinWindow = windowFor("overlay", {
+      focusable: false,
+      ...shared().bounds,
+    });
+    pinWindow.setIgnoreMouseEvents(true);
+    // Nothing sent before the page is there would arrive.
+    const page = pinWindow.webContents;
+    pinWindow.ready = page.once
+      ? new Promise((resolve) => page.once("did-finish-load", resolve))
+      : undefined;
+  }
+  const win = pinWindow;
+  await Promise.race([win.ready, delay(3000)]);
+  return annotations.deliver(win, () => {
+    const { bounds } = shared();
+    win.setBounds(bounds);
+    win.showInactive();
+    win.moveTop?.();
+    paint(win, step, center);
+  });
+}
+// For a label, box or line, resolves to whether it can be seen.
+function mark(s, center) {
+  if (!overlay || overlay.isDestroyed()) return Promise.resolve(false);
+  if (pins.record({ step: s, center })) return pins.add({ step: s, center });
+  coverScreen();
+  marks.show();
   clearTimeout(clearMarks);
   clearTimeout(pointerTimer);
-  if (s.action !== "numbers") clearMarks = setTimeout(clearOverlay, 7000);
+  if (s.action === "numbers") return paint(overlay, s, center);
+  clearMarks = setTimeout(clearOverlay, 7000);
+  overlay.moveTop?.();
+  return annotations.deliver(
+    overlay,
+    () => paint(overlay, s, center),
+    // A Mac hides its marks for a moment while it checks a control.
+    () => marks.reading > 0 && marks.deferred,
+  );
+}
+const unshown = "Couldn’t show the annotation on screen.";
+// “Pin this” or “clear annotations”, typed or heard. Drawing only.
+function annotationCommand(command) {
+  if (command.action === "pin") clearOverlay();
+  return pins.run(command);
+}
+// What a live model hears. The wish to keep a mark counts while the words come
+// in. A command only counts once they are complete.
+let heardTurn;
+function heardWords(text, turn, complete) {
+  if (turn !== heardTurn) {
+    heardTurn = turn;
+    pins.begin(text);
+  } else pins.hear(text);
+  if (!complete) return;
+  if (spokenStop(text)) return void pins.clear();
+  const command = annotations.parse(text);
+  if (command) annotationCommand(command).catch(() => {});
 }
 // Opensky's own pointer glides to where it's about to act. It's kept out of
 // screenshots, or the check that nothing changed there would see it.
@@ -2755,6 +2849,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       : await guard.before(s, check, {
           requireReview: !!resolveStep,
           background,
+          // What a model wants to do right after this, apart from waiting.
+          next: resolveStep
+            ? undefined
+            : steps.slice(index + 1).find(({ action }) => action !== "wait"),
         });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
@@ -2838,7 +2936,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       continue;
     }
     if (["label", "box", "line"].includes(a)) {
-      mark(s);
+      // Stop takes marks away, which is no failure to show them.
+      if (!(await mark(s)) && token === epoch) throw Error(unshown);
       continue;
     }
     if (a === "copy_region") {
@@ -2880,8 +2979,13 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         returned = null;
         continue;
       }
+      const earlier = slowApps.includes(s.text) ? frontNow() : null;
       const expected = await openProgram(s.text);
       returned = null;
+      if (earlier && !expected) {
+        await windowArrives(earlier, frontNow, delay, signal);
+        checkCapture?.();
+      }
       if (expected) {
         atApp = () => programInFront(expected);
         hand.atApp = atApp;
@@ -3227,6 +3331,7 @@ function connect() {
       languageInstructions(config.language),
       config.preferences,
       memory?.context(),
+      "Click inside a text box itself, not a link or button beside it, before typing. After opening an app, don’t move, resize, maximize or snap its window unless the user asks. When the user asks to keep or pin an annotation, draw it with label or box if it isn’t drawn yet. Opensky keeps it; don’t click or press anything for that.",
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
     ]
@@ -3239,6 +3344,7 @@ function connect() {
     // before remembering a request, running a workflow or taking a picture.
     workflow: (text) => {
       if (spokenStop(text)) {
+        pins.clear();
         stop();
         return tr("Stopped");
       }
@@ -3258,6 +3364,11 @@ function connect() {
       if (browserCommand(text)) {
         request = undefined;
         return tr("Type browser commands in the bar.");
+      }
+      const annotation = annotations.parse(text);
+      if (annotation) {
+        request = undefined;
+        return annotationCommand(annotation);
       }
       rememberRequest(text);
       acted = false;
@@ -3288,6 +3399,7 @@ function connect() {
       return shot;
     },
     point: (text) => inPlace(() => guard.point(text, config.language)),
+    heard: heardWords,
     partial: (text) => ui("partial", text),
     numbers: (text) => {
       const command = numberCommand(text, numbers.active, config.language);
@@ -3443,6 +3555,7 @@ ipcMain.on("stop", (event, reason) => {
   if (setup?.trial) return setup.failedTrial();
   if (event.sender === bar?.webContents && reason === "microphone")
     return stop("Voice stopped. Check your microphone and try again.");
+  pins.clear();
   stop();
 });
 ipcMain.on("quit", (event) => {
@@ -3459,6 +3572,9 @@ ipcMain.on("audio", (_, bytes) => {
   const heard = speaker.filter(bytes);
   if (reviewing()) answer?.audio(heard);
   else live?.audio(heard);
+});
+ipcMain.on("voices", (event, list) => {
+  if (fromBar(event)) voices = cleanVoices(list);
 });
 ipcMain.on("spoke", (event, id) => {
   if (fromBar(event)) speaker.finished(id);
@@ -3632,7 +3748,7 @@ async function waylandCommand(event, input) {
     if (step.action === "open" || step.action === "label") {
       bar.hide();
       if (step.action === "open") await openLocal(step.text, guard.signal);
-      else mark(step);
+      else if (!(await mark(step))) throw Error(unshown);
     } else {
       if (previous?.error) throw previous.error;
       if (!previous) throw Error("Focus a window before opening Opensky.");
@@ -3900,6 +4016,9 @@ ipcMain.on("command", (event, input, editor) => {
   if (waylandOnly) return waylandCommand(event, input);
   const context = kaori.parse(input);
   if (context) return kaoriCommand(context);
+  const annotation = annotations.parse(input);
+  if (annotation) return typedAnnotation(annotation);
+  if (spokenStop(input)) pins.clear();
   const handled = manageLearning(input, editor);
   if (handled) return handled;
   const task = desktopCommand(input);
@@ -4137,6 +4256,7 @@ function cleanup() {
   visibility?.cancelFocus?.();
   browser.close();
   numbers.clear();
+  pins.clear();
   guard.reset();
   epoch++;
   disarm();
@@ -4333,6 +4453,7 @@ else
     function displayChanged(_, display, metrics) {
       if (bar.isDestroyed()) return;
       if (unchanged(display, metrics)) return position();
+      if (pins.active) pins.redraw().then((shown) => shown || pins.clear());
       if (
         busy ||
         voice ||

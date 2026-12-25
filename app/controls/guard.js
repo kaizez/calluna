@@ -160,6 +160,14 @@ function keyArea(seen, now, touched = false) {
 }
 const contains = (box, { x, y }) =>
   x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
+const asBox = ({ left, top, w, h }) => ({ x: left, y: top, w, h });
+// How far a point is from a box, in thousandths of the screen. 0 inside it.
+const reach = (box, { x, y }) =>
+  Math.hypot(
+    Math.max(box.x - x, 0, x - box.x - box.w),
+    Math.max(box.y - y, 0, y - box.y - box.h),
+  );
+const nearBox = 60;
 const within = (box) =>
   box.x >= 0 && box.y >= 0 && box.x + box.w <= 1000 && box.y + box.h <= 1000;
 // Whether keys clearly go to another window or control than before.
@@ -535,7 +543,7 @@ class Guard {
     // The Windows hit test uses the center pixel, before rounding to the
     // public grid. A label needs only this location, never the control.
     const { x, y, width, height } = item.target.control;
-    this.showLabel(
+    const shown = await this.showLabel(
       {
         action: "label",
         text: target.label,
@@ -544,6 +552,7 @@ class Guard {
       },
       { x: Math.floor(x + width / 2), y: Math.floor(y + height / 2) },
     );
+    if (shown === false) throw Error("Couldn’t show the annotation on screen.");
     return true;
   }
   // Start a read only for a command, never for idle live video. Without
@@ -569,6 +578,7 @@ class Guard {
     }
     const current = (this.observation = {
       frame,
+      shared: share === true,
       map: this.map({ named }),
       focus: this.sights.get(frame) ?? null,
       at: frame === this.newest ? this.newestAt : null,
@@ -685,15 +695,47 @@ class Guard {
     if (!cached || performance.now() - cached.at >= 180) return null;
     return cached;
   }
+  // A click that text should follow has to be on a text box. Sent beside it,
+  // the click can follow a link or press a button instead. Nothing is sent
+  // then, and the AI looks again, with the box as the window has it now. A link
+  // is never a text box. Anything else is refused once, when a box is close by.
+  aimAtText(step, item, controls, shared) {
+    const boxes = (controls?.boxes ?? []).map(asBox);
+    const inside = boxes.find((box) => contains(box, step));
+    if (inside) {
+      this.box = inside;
+      return;
+    }
+    const near = boxes
+      .filter((box) => reach(box, step) <= nearBox)
+      .sort((a, b) => reach(a, step) - reach(b, step));
+    const link = item?.role === "link";
+    if (!link && (!near.length || this.looks)) return;
+    // Places of boxes leave this computer only with “Share button names” on.
+    const where =
+      shared && near.length
+        ? ` The closest text box is at x ${Math.round(near[0].x + near[0].w / 2)}, y ${Math.round(near[0].y + near[0].h / 2)}.`
+        : "";
+    const error = Error("Paused · The target changed. Ask again.");
+    error.redrawn = {
+      step,
+      why:
+        (link
+          ? "That point is a link, not a text box, so it was not sent. To follow the link, send that click by itself."
+          : "That point is beside a text box, not in it, so it was not sent.") +
+        where,
+    };
+    throw error;
+  }
   async before(
     step,
     check,
-    { requireReview = false, background = false } = {},
+    { requireReview = false, background = false, next } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
     // What an earlier step knew about the person's clicks is out of date.
-    this.aimed = null;
+    this.aimed = this.box = null;
     signal.throwIfAborted();
     if (usesReference(step)) stale();
     if (
@@ -721,6 +763,18 @@ class Guard {
       (capture !== this.capture || goal.step !== step || goal.item !== item)
     )
       stale();
+    if (
+      next?.action === "type" &&
+      click &&
+      step.x != null &&
+      observation &&
+      !goal &&
+      !background
+    ) {
+      const controls = await observation.map;
+      signal.throwIfAborted();
+      this.aimAtText(step, item, controls, observation.shared);
+    }
     if (
       click &&
       this.scope?.active &&
@@ -1110,7 +1164,7 @@ class Guard {
   // steps of this call that came before.
   async lookAgain(error, ran = []) {
     const { signal, capture, observation } = this;
-    const { step, area, lively, pressed } = error?.redrawn ?? {};
+    const { step, area, lively, pressed, why } = error?.redrawn ?? {};
     if (
       !step ||
       !observation ||
@@ -1175,7 +1229,8 @@ class Guard {
     const count = ran.length;
     return [
       count && `Only the first ${count > 1 ? count + " steps" : "step"} ran.`,
-      "The screen changed before the next step, so it was not sent. Remaining actions were skipped. Inspect the new image and decide again.",
+      (why ?? "The screen changed before the next step, so it was not sent.") +
+        " Remaining actions were skipped. Inspect the new image and decide again.",
       this.unplaced && clickFirst(step),
       count &&
         `${this.unplaced ? "Apart from that click, do" : "Do"} not repeat a step that ran.`,
@@ -1535,9 +1590,18 @@ class Guard {
     if (field && box && !this.strayed && sameWindow(this.aimed, at))
       same &&= frame === earlier || box === this.aimed.field.id;
     const clicked = this.strayed && !!hand?.keys;
+    // The click was meant for a text box, but the keys are in another control.
+    const missed =
+      !!this.box &&
+      step.action.includes("click") &&
+      more?.action === "type" &&
+      !!at?.field &&
+      !overlap(at.field, this.box);
+    if (missed) this.unplaced = true;
     const lost =
       !!more &&
       (clicked ||
+        missed ||
         waiting ||
         (step.action === "type" && elsewhereNow(this.aimed, at)));
     this.lost = lost;
@@ -1618,6 +1682,8 @@ class Guard {
     // What was seen before this input no longer counts.
     this.sights.clear();
     if (at) this.sights.set(frame, Promise.resolve(at));
+    if (missed)
+      return "The click did not put the keyboard in that text box, so nothing was typed. Inspect the new image and click the text box again.";
     if (lost && (clicked || !same))
       return (
         elsewhere +

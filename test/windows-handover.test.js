@@ -256,7 +256,7 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
       locale = state.locale;
       previous = "editor";
       visibility = { park: () => false, restore() {} };
-      overlay = { isDestroyed: () => false, isVisible: () => true, hide() {},
+      overlay = { isDestroyed: () => false, isVisible: () => !state.hidden, hide() {},
         setBounds() {}, showInactive() {}, setContentProtection() {},
         webContents: { send: (_, mark, pixel) => {
           if (!mark) return;
@@ -276,6 +276,9 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
         command: text => ipcMain.listeners("command")[0]({ sender: bar.webContents }, text),
         carry: () => ipcMain.listeners("next")[0]({ sender: bar.webContents }, "carry"),
         point: (text) => guard.point(text),
+        heard: heardWords,
+        annotate: (action) => annotationCommand({ action }),
+        pinWindows(make) { windowFor = make; },
         shared: () => shared().id,
         cancel: () => cancel(),
         place: () => followScreen(),
@@ -1349,6 +1352,56 @@ test("at 150% the pointer, label and click use one physical pixel, including the
       ["pointer", expected],
     ]);
   }
+});
+
+test("an annotation that doesn't appear is a failure, not a success", async (t) => {
+  const desk = scaled(t);
+  desk.hidden = true;
+  await assert.rejects(
+    desk.api.act([{ action: "label", text: "Here", x: 500, y: 500 }], true),
+    /Couldn’t show the annotation/,
+  );
+});
+
+test("a pinned annotation has its own window that new requests leave alone", async (t) => {
+  const desk = scaled(t);
+  const windows = [];
+  desk.api.pinWindows((_, options) => {
+    const win = {
+      options,
+      marks: [],
+      gone: false,
+      clickThrough: false,
+      isDestroyed: () => win.gone,
+      isVisible: () => true,
+      destroy: () => (win.gone = true),
+      setIgnoreMouseEvents: (on) => (win.clickThrough = on),
+      setBounds() {},
+      showInactive() {},
+      moveTop() {},
+      webContents: {
+        send: (channel, step) =>
+          channel === "mark" && win.marks.push(step.text),
+      },
+    };
+    windows.push(win);
+    return win;
+  });
+  const label = (text) =>
+    desk.api.act([{ action: "label", text, x: 500, y: 500 }], true);
+  desk.api.heard("point at Here and keep it there", {}, false);
+  await label("Here");
+  const [pin] = windows;
+  assert.deepEqual(pin.marks, ["Here"]);
+  assert.equal(pin.clickThrough, true);
+  assert.equal(pin.options.focusable, false);
+  desk.api.cancel();
+  desk.api.heard("point at There", {}, false);
+  await label("There");
+  assert.equal(pin.gone, false);
+  assert.equal(windows.length, 1);
+  assert.equal(await desk.api.annotate("clear"), "Annotations cleared.");
+  assert.equal(pin.gone, true);
 });
 
 test("a model click without coordinates reviews the original physical cursor before any input", async (t) => {

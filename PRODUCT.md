@@ -557,7 +557,7 @@ On Windows, the first command after choosing a screen or pressing **Carry on** c
 | **SEE-4** | Pictures for the AI are never saved to disk by Opensky. |
 | **SEE-5** | While a question is open, no new picture goes to the AI. |
 | **SEE-6** | Opensky’s own pointer isn’t in the pictures. |
-| **SEE-7** | Opensky can read the names of visible buttons in the target window on the shared screen. The names stay on your computer unless you turn on **Share button names**. Which box has the keyboard, where it is and whether a control is checked, selected or expanded stay on your computer even with sharing on. Opensky never reads what’s inside text or password fields. |
+| **SEE-7** | Opensky can read the names of visible buttons in the target window on the shared screen. The names stay on your computer unless you turn on **Share button names**. On Windows it also notes where editable text boxes are, never their names. Those places are sent to the AI only with that setting on. Which box has the keyboard, where it is and whether a control is checked, selected or expanded stay on your computer even with sharing on. Opensky never reads what’s inside text or password fields. |
 | **SEE-8** | A close-up is a read-only step. Up to three per request, each between 1% and 50% of each display dimension. Only the crop goes to the same connection for that step. If that part of the screen has changed since the AI saw it, the crop is discarded and the AI gets the whole screen again instead. No extra labels, files or clipboard writes. |
 | **SEE-9** | The full image used for safety checks and the crop come from one capture. Map the next point back to the shared screen, check the target and ask as usual. No input if the display changes or the point falls outside the crop. |
 
@@ -632,6 +632,7 @@ The Windows helper that checks where keys go stays ready between requests. **Sto
 | **ACT-17** | One window only checks the same window before and after capture and before input. Only native button presses, plain text, navigation keys, waits and marks are eligible. Keep live sharing, global shortcuts, pointer fallback, recording and copying out of this mode. |
 | **ACT-18** | A step that wasn’t sent because its picture changed can be decided again by the AI, never sent again by Opensky itself. That needs a calm screen or one that never is, a new picture and the same checks, at most twice in a row. For text or a key, a click or another key that works in between doesn’t start the count again. A different window or box, your own click or key before typing, a step you allowed, a named reference, a workflow, **One window only** and Stop still end it, also while Opensky waits for calm. A key you press right after Opensky’s own click into a box doesn’t. The AI looks again and can choose that click once more, which counts as one of the two. This isn’t possible for a button that the app names. If nobody knows which window has the keyboard, or after a click that wasn’t sent, no text goes out before a new click or app launch, and no key such as Enter. Keys that only move around still work. If the AI ends without a word after that, or after Opensky held text back because you clicked something else, Opensky doesn’t call it done. |
 | **ACT-19** | Where nothing ever stands still, the button or box itself must look the same, or what’s right at the pointer if the app names neither. The place has to be watched first, and a change that comes to rest is an ordinary change. Something can pass right over it, such as snow, so Opensky compares it up to four times. If a mistake would cost something, everything around it that stands still must look the same too. A button that moves by itself, such as one that glows, needs the app to confirm the same button in the same place, and only an ordinary single click may follow. A text box that does needs the same box, and no click or key from you. If Opensky can compare only a whole window or screen, nothing changes, and it pauses. On X11, text can still follow Opensky’s own click into the same window. The spot of that click must look the same, and nobody may have touched the mouse or keyboard since. |
+| **ACT-20** | A click that text should follow is not sent to a link. It’s also refused once if it lands beside a text box. The AI then looks again. If the click leaves the keys in another control, the text isn’t typed. Text boxes are known on Windows, and only those the app reports in time. |
 
 ### Screens
 
@@ -765,9 +766,11 @@ If you name a button exactly, Opensky looks for it on your computer first. It ca
 | Rule | What must stay true |
 | --- | --- |
 | **MARK-1** | A mark never clicks, and you can click straight through it. |
-| **MARK-2** | Marks go away after 7 seconds, with your next request or with Stop. |
+| **MARK-2** | Marks go away after 7 seconds, with your next request or with Stop, unless you asked to keep them (MARK-5). |
 | **MARK-3** | The local search needs one match. It can’t choose between two controls with the same name or assume the first is unique if it runs out of time or reaches a search limit. |
 | **MARK-4** | A mark doesn’t cover what it points at. |
+| **MARK-5** | A label, box or underline you asked to keep, for example with “pin this” or “keep it there until I say stop”, stays through later requests and screen changes until you replace it, say “clear annotations” or “stop”, press Stop or Escape, or quit. It has a click-through window of its own. No picture of it is stored. |
+| **MARK-6** | A mark is reported as made only after its window has drawn it and is visible. |
 
 ### Screens
 

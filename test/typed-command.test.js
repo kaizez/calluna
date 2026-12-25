@@ -1089,3 +1089,20 @@ test("Kaori context reaches the AI and its reply is spoken", async (t) => {
   require("electron").ipcMain.emit("audio", {}, Buffer.from([1, 2]));
   assert.deepEqual(heard, [[0, 0]]);
 });
+
+test("annotation commands stay on this computer", async (t) => {
+  const asked = [];
+  class Client {
+    async ask(text) {
+      asked.push(text);
+    }
+    interrupt() {}
+    close() {}
+  }
+  const command = loadCommand(t, Client, {}, () => ({ x: 0, y: 0 }));
+  await command({}, "clear annotations");
+  assert.equal(command.last().text, "No annotation is pinned.");
+  await command({}, "pin this");
+  assert.match(command.last().text, /next annotation/);
+  assert.deepEqual(asked, []);
+});

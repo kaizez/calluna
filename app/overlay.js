@@ -65,6 +65,17 @@ function tapPointer() {
   void peak.offsetWidth;
   peak.classList.add("tap");
 }
+// Say whether the mark is really there: in the page, with its place in view.
+function drawn(el, x, y) {
+  sky.send?.(
+    "drawn",
+    el.isConnected !== false &&
+      x >= -1 &&
+      y >= -1 &&
+      x <= innerWidth + 1 &&
+      y <= innerHeight + 1,
+  );
+}
 sky.on("clear", () => document.body.replaceChildren());
 sky.on("mark", (s, pixel) => {
   if (s.action === "pointer") return movePointer(s, pixel);
@@ -83,11 +94,13 @@ sky.on("mark", (s, pixel) => {
   const { x, y } = overlayPoint(s, pixel);
   if (s.action === "label") {
     place(el, x, y, 0, 0);
-    return placeLabel(el, s, x, y);
+    placeLabel(el, s, x, y);
+    return drawn(el, x, y);
   }
   const w = ((s.w || 0) * innerWidth) / 1000;
   const h = ((s.h || 0) * innerHeight) / 1000;
   if (s.action === "line") drawLine(el, x, y, w, h);
   else drawBox(el, x, y, w, h);
   if (s.text) placeCaption(el, s.text);
+  drawn(el, x, y);
 });

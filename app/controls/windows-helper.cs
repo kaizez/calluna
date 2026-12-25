@@ -234,6 +234,29 @@ public sealed class ActiveWindow {
     };
   }
 
+  // An editable box: only that it is there, and where. Its name and what's in
+  // it are never read, and it's never a target for Probe or Press.
+  ControlInfo Box(AutomationElement element) {
+    var info = element.Cached;
+    if (info.ProcessId <= 0 || info.ProcessId == self || !info.IsEnabled || info.IsPassword ||
+        info.IsOffscreen) return null;
+    var box = info.BoundingRectangle;
+    if (box.IsEmpty || box.Width < 1 || box.Height < 1) return null;
+    int x = checked((int)Math.Floor(box.X + box.Width / 2));
+    int y = checked((int)Math.Floor(box.Y + box.Height / 2));
+    var hwnd = WindowFromPoint(new Pixel { x = x, y = y });
+    if (hwnd == IntPtr.Zero || GetAncestor(hwnd, 2 /* GA_ROOT */) != handle) return null;
+    // Web apps draw their own elements inside a box, so look a few levels up.
+    var hit = AutomationElement.FromPoint(new Point(x, y));
+    for (int i = 0; i < 4 && hit != null && !Automation.Compare(hit, element); i++)
+      hit = walker.GetParent(hit);
+    if (hit == null || !Automation.Compare(hit, element)) return null;
+    return new ControlInfo {
+      id = Identity(element, info.ProcessId.ToString()), role = "textbox", name = "Text box",
+      x = box.X, y = box.Y, width = box.Width, height = box.Height
+    };
+  }
+
   bool Done(bool named) {
     // A local name lookup must finish the walk to establish uniqueness.
     // Keep the ordinary model map small even on a busy desktop.
@@ -251,7 +274,10 @@ public sealed class ActiveWindow {
     if (depth >= 32 && node != null) { truncated = true; return; }
     while (node != null && !Done(named)) {
       remaining--;
-      if (Allowed(node)) {
+      if (node.Cached.ControlType == ControlType.Edit) {
+        var box = Box(node);
+        if (box != null) controls.Add(box);
+      } else if (Allowed(node)) {
         var row = Read(node);
         if (row != null) controls.Add(row);
         Visit(node, depth + 1, named);

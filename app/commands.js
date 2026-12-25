@@ -41,6 +41,9 @@ const aliases = {
   "system preferences": "settings",
   "photo booth": "camera",
   "apple music": "music",
+  "whats app": "whatsapp",
+  "whatsapp desktop": "whatsapp",
+  "windows camera": "camera",
 };
 // "Chrome", "Google Chrome.app" and "Safari" mean listed programs.
 function appName(text) {

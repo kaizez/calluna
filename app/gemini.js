@@ -375,6 +375,7 @@ class Gemini {
   }
   // Only constrain the next tool call. A transcript never triggers input by itself.
   expect(turn, raw) {
+    if (typeof raw === "string") this.heard?.(raw, turn, false);
     if (turn.rounds || typeof raw !== "string") return;
     const text = raw
       .trim()
@@ -475,6 +476,7 @@ class Gemini {
       turn.controller.abort();
       this.turn = null;
       clearTimeout(this.timer);
+      if (turn.heard) this.heard?.(turn.heard, turn, true);
       this.done(finalReply(turn).trim() || "Done");
       this.renewIfIdle();
     }

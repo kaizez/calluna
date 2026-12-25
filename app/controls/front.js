@@ -241,7 +241,28 @@ function keepFront(options) {
     },
   };
 }
+// Windows names no program for these after opening them, and a cold start takes
+// a while. Wait, without opening it again, until another window is in front.
+const slowApps = ["whatsapp", "teams", "camera"];
+async function windowArrives(
+  before,
+  front,
+  delay = require("node:timers/promises").setTimeout,
+  signal,
+  limit = 4000,
+) {
+  for (let waited = 0; waited < limit; waited += 100) {
+    signal?.throwIfAborted();
+    const now = front();
+    if (now && now !== before) return true;
+    await delay(100);
+  }
+  return false;
+}
+
 module.exports = {
+  slowApps,
+  windowArrives,
   keepFront,
   LastApp,
   frontApp,
