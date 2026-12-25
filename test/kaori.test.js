@@ -23,7 +23,9 @@ test("saves, recalls, lists and forgets, also after a restart", (t) => {
   const path = file(t);
   const store = new Kaori(path);
   assert.equal(store.save("Wiki", "the team notes tab"), "saved");
-  assert.equal(fs.statSync(path).mode & 0o077, 0);
+  // Windows has no such permission bits. The folder is the person’s own.
+  if (process.platform !== "win32")
+    assert.equal(fs.statSync(path).mode & 0o077, 0);
   const again = new Kaori(path);
   assert.deepEqual(again.recall("wiki"), [["wiki", "the team notes tab"]]);
   assert.match(answer(again, { action: "list" }).text, /wiki: the team/);
