@@ -20,12 +20,21 @@ jobs:
       - run: node scripts/check-lockfile.js
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - name: Build the unsigned installer and archive
-        # The default copyright line has a © that the Windows NSIS wrapper garbles.
+      # electron-builder's makensis.cmd passes arguments on with %*, so cmd.exe
+      # breaks the quoted ones. Unpack the same bundle and use its program.
+      - name: Unpack the pinned NSIS bundle
         shell: bash
-        run: >-
-          npm run dist -- --win --x64 --publish never
-          --config.copyright="Copyright 2026 Saad Kamal and Opensky contributors"
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/nsis"
+          cd "$RUNNER_TEMP/nsis"
+          curl -sSfL -o bundle.tar.gz https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis%401.2.1/nsis-bundle-3.12.tar.gz
+          echo "56997fdefe25e7928a1a68b4583d08b240b66cf660234053b20131a74cc082f4  bundle.tar.gz" | sha256sum -c
+          tar -xzf bundle.tar.gz
+          cp nsis-bundle/elevate.exe nsis-bundle/windows/
+          echo "ELECTRON_BUILDER_NSIS_DIR=$(cygpath -w "$PWD/nsis-bundle/windows")" >> "$GITHUB_ENV"
+      - name: Build the unsigned installer and archive
+        run: npm run dist -- --win --x64 --publish never
       - name: Check the packaged app against this commit
         shell: bash
         run: |
