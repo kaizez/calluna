@@ -757,8 +757,39 @@ function record(seconds) {
   announce(said);
   recordTimer = setInterval(tick, 500);
 }
+// Reads a reply aloud with a voice from this computer.
+let utterance;
+function hush() {
+  if (!utterance) return;
+  const { id } = utterance;
+  utterance = null;
+  speechSynthesis.cancel();
+  sky.send("spoke", id);
+}
+function speak({ id, text, language }) {
+  hush();
+  if (!window.speechSynthesis) return sky.send("spoke", id);
+  const speech = new SpeechSynthesisUtterance(text);
+  if (language && language !== "auto") speech.lang = language;
+  speech.onend = speech.onerror = () => {
+    if (utterance?.speech === speech) utterance = null;
+    sky.send("spoke", id);
+  };
+  utterance = { id, speech };
+  speechSynthesis.speak(speech);
+}
+
 sky.on("ui", async (name, data) => {
+  // Anything new cuts the reply short.
+  if (
+    ["reset", "cancel", "opened"].includes(name) ||
+    ((name === "busy" || name === "review") && data)
+  )
+    hush();
   switch (name) {
+    case "speak":
+      speak(data);
+      break;
     case "prefs":
       applyPrefs(data);
       break;

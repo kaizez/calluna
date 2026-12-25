@@ -57,6 +57,8 @@ const { LocalCommands, folders, programs, validate } = require("./commands");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
+const kaori = require("./kaori");
+const { Speaker } = require("./tts");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
@@ -280,6 +282,35 @@ let config = {},
   startedAtLogin = false;
 let toBar = (...message) => bar.webContents.send(...message);
 const ui = (name, data) => bar && !bar.isDestroyed() && toBar("ui", name, data);
+// Kaori context, loaded once the app knows where its data lives.
+let memory;
+const speaker = new Speaker({ send: (speech) => ui("speak", speech) });
+function sayAloud(message) {
+  if (config.speakReplies !== false)
+    speaker.say(message, languageCode(config.language));
+}
+// “kaori …” typed in the bar. It runs here and never reaches the AI.
+function kaoriCommand(command) {
+  if (busy || reviewing()) return;
+  let result;
+  if (command.action === "speech") {
+    write({ ...config, speakReplies: command.on });
+    result = {
+      changed: true,
+      text: command.on ? "Spoken replies are on." : "Spoken replies are off.",
+    };
+  } else {
+    try {
+      result = kaori.answer(memory, command);
+    } catch {
+      result = { text: "Kaori couldn’t save that on this computer." };
+    }
+  }
+  request = undefined;
+  // A session already holds the old context, so the next request starts anew.
+  if (result.changed) stop();
+  end("reply", result.text);
+}
 // What the menu says while something happens.
 let doingNow = "";
 const status = (text) => {
@@ -3195,6 +3226,7 @@ function connect() {
     preferences: [
       languageInstructions(config.language),
       config.preferences,
+      memory?.context(),
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
     ]
@@ -3211,6 +3243,10 @@ function connect() {
         return tr("Stopped");
       }
       if (request?.readOnly) return undefined;
+      if (kaori.parse(text)) {
+        request = undefined;
+        return "Type Kaori commands in the bar.";
+      }
       if (learningCommand(text)) {
         request = null;
         return tr("Type workflow learning commands in the bar.");
@@ -3277,13 +3313,21 @@ function connect() {
       if (guard.unfinished && /^done[.!]?$/i.test(message))
         return stop("Paused · The target changed. Ask again.");
       // After doing something, a few words are enough. An answer stays open.
-      const end = () =>
+      const end = () => {
+        // Never say aloud that something worked when it couldn't be checked.
+        const unchecked =
+          guard.unverified ||
+          guard.unverifiedClick ||
+          guard.unverifiedLaunch ||
+          lesson;
         finish(
           tr(message),
           acted && message.length <= 48 && !/[\n?]/.test(message)
             ? "done"
             : "reply",
         );
+        if (!unchecked) sayAloud(tr(message));
+      };
       // A workflow stopped at the step it couldn't confirm. That stays so.
       if (!guard.uncertain || lesson || ranHere(request)) return end();
       const token = epoch;
@@ -3412,8 +3456,12 @@ ipcMain.on("audio", (_, bytes) => {
   if (setup?.trial) return setup.audio(bytes);
   if (!voice) return;
   // While a question is open, nothing said reaches the AI.
-  if (reviewing()) answer?.audio(bytes);
-  else live?.audio(bytes);
+  const heard = speaker.filter(bytes);
+  if (reviewing()) answer?.audio(heard);
+  else live?.audio(heard);
+});
+ipcMain.on("spoke", (event, id) => {
+  if (fromBar(event)) speaker.finished(id);
 });
 ipcMain.handle("voice", async (event, automatic = false, trialId) => {
   if (event.sender !== bar?.webContents) return;
@@ -3850,6 +3898,8 @@ ipcMain.on("command", (event, input, editor) => {
   if (!fromBar(event) || typeof input !== "string") return;
   if (!input.trim()) return;
   if (waylandOnly) return waylandCommand(event, input);
+  const context = kaori.parse(input);
+  if (context) return kaoriCommand(context);
   const handled = manageLearning(input, editor);
   if (handled) return handled;
   const task = desktopCommand(input);
@@ -4119,6 +4169,9 @@ else
     locale = language(systemLanguages[0] || app.getLocale());
     expectLanguages(systemLanguages);
     configPath = path.join(app.getPath("userData"), "preferences.json");
+    memory = new kaori.Kaori(
+      path.join(app.getPath("userData"), "kaori-context.json"),
+    );
     if (driver.gnome) {
       const file = path.join(app.getPath("userData"), "gnome-session");
       driver.portal.token = {

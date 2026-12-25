@@ -52,10 +52,7 @@
     "npmRebuild": false,
     "publish": {
       "provider": "generic",
-      "url": "https://github.com/saadkamal/opensky/releases/latest/download/",
-      "publisherName": [
-        "Monstar Lab Pte Ltd"
-      ]
+      "url": "https://github.com/kaizez/calluna/releases/latest/download/"
     },
     "mac": {
       "extraResources": [
