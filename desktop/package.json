@@ -1,7 +1,7 @@
 {
   "name": "calluna-desktop",
   "productName": "Calluna",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "Calluna desktop overlay and local Windows interaction worker",
   "main": "app.js",

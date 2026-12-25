@@ -71,12 +71,13 @@
                 <button type="button" data-mode="Hint" aria-pressed="false">Hint</button>
                 <button type="button" data-mode="Auto" aria-pressed="false">Auto</button>
               </div>
+              <label class="provider-pick">Brain <select id="brain-provider" aria-label="Reasoning provider"><option value="codex">Codex</option><option value="openai">OpenAI-compatible fallback</option></select></label>
               <span class="spacer"></span>
               <button id="mic" class="icon" type="button" aria-label="Speak a command" title="Voice input is not available on this system." aria-pressed="false" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
               </button>
               <button id="visual-context" class="icon" type="button" aria-label="Understand current screen" title="Understand current screen">⌁</button>
-              <button id="openai-auth" type="button" aria-label="Sign in with ChatGPT" title="Sign in with ChatGPT">Sign in</button>
+              <button id="codex-auth" type="button" aria-label="Sign in with Codex" title="Sign in with Codex">Sign in with Codex</button>
               <button id="updates" class="icon" type="button" aria-label="Check for updates" title="Check for updates">&#10227;</button>
               <button id="help" class="icon" type="button" aria-label="Open tutorial" title="Help">?</button>
               <span id="corner-pick" role="group" aria-label="Knot corner">

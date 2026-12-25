@@ -40,8 +40,8 @@ p { margin: 0; overflow-wrap: anywhere; }
 #strand-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
 
 /* The corner stack. Gaps never take the mouse. */
-#app { position: relative; z-index: 2; height: 100%; display: flex; padding: 14px 22px; pointer-events: none; }
-#stack { display: flex; flex-direction: column; gap: 10px; max-height: 100%; min-height: 0; }
+#app { position: relative; z-index: 2; height: 100%; display: flex; padding: 18px 22px; pointer-events: none; }
+#stack { display: flex; flex-direction: column; gap: 10px; width: min(420px, calc(100vw - 44px)); max-height: 100%; min-height: 0; }
 #app[data-corner$="r"] { justify-content: flex-end; }
 #app[data-corner^="b"] { align-items: flex-end; }
 #app[data-corner^="t"] { align-items: flex-start; }
@@ -50,14 +50,14 @@ p { margin: 0; overflow-wrap: anywhere; }
 #app[data-corner$="l"] #stack { align-items: flex-start; }
 #update, #panel, #knot-shell { pointer-events: auto; }
 
-.tile { width: min(440px, calc(100vw - 44px)); padding: 13px 15px; animation: tileIn 240ms cubic-bezier(.22,1,.36,1); }
+.tile { width: 100%; max-width: 100%; padding: 13px 15px; animation: tileIn 240ms cubic-bezier(.22,1,.36,1); }
 #panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 #panel.collapsed { display: none; }
 #update { border-left: 2px solid var(--accent); }
 
 #tile-response { display: flex; flex-direction: column; min-height: 0; border-left: 2px solid var(--cobalt); }
 #tile-response:has(#feed:empty) { display: none; }
-#feed { margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: min(46vh, calc(100vh - 320px)); user-select: text; }
+#feed { margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: min(30vh, 220px); user-select: text; }
 #feed li { padding: 4px 0; line-height: 1.45; overflow-wrap: anywhere; animation: fadeUp 180ms ease both; }
 #feed b { display: inline-block; margin-right: 8px; color: var(--accent); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
 #feed .blocked b { color: #ff9d8f; }
@@ -73,11 +73,11 @@ p { margin: 0; overflow-wrap: anywhere; }
 #stop { padding: 6px 14px; background: rgba(217,75,67,.16); color: #ffb3ac; border-color: rgba(217,75,67,.42); }
 
 /* The Knot and its bloom. */
-#toolbar { display: flex; width: min(520px, calc(100vw - 44px)); min-height: 58px; pointer-events: none; }
+#toolbar { display: flex; width: 100%; min-height: 48px; pointer-events: none; }
 #app[data-corner$="r"] #toolbar { justify-content: flex-end; }
-#knot-shell { position: relative; width: min(420px, calc(100vw - 44px)); height: 54px; flex: 0 1 420px; }
+#knot-shell { position: relative; width: 100%; height: 48px; flex: 0 1 420px; }
 /* Compact notch bar: a small floating status pill rather than a mascot orb. */
-#orb { position: absolute; z-index: 5; right: 0; bottom: 0; display: flex; align-items: center; gap: 9px; width: min(360px, calc(100vw - 44px)); height: 46px; padding: 0 17px 0 13px; border: 1px solid rgba(144,165,255,.36); border-radius: 16px 16px 8px 16px; background: linear-gradient(110deg, rgba(13,15,25,.98), rgba(25,31,58,.96)); color: var(--marble); box-shadow: 0 12px 32px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.04) inset; transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease, border-color 220ms ease; text-align: left; }
+#orb { position: absolute; z-index: 5; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 16px 0 12px; border: 1px solid rgba(144,165,255,.52); border-radius: 13px 13px 5px 13px; background: linear-gradient(110deg, rgba(9,11,19,.98), rgba(25,31,58,.98)); color: var(--marble); box-shadow: 0 12px 32px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.04) inset; transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease, border-color 220ms ease; text-align: left; }
 #app[data-corner$="l"] #orb { left: 0; right: auto; border-radius: 16px 16px 16px 8px; }
 #orb:hover { transform: translateY(-2px); border-color: rgba(144,165,255,.8); box-shadow: 0 16px 38px rgba(0,0,0,.48), 0 0 24px rgba(80,108,255,.18); }
 #orb:active { transform: translateY(0) scale(.985); }
@@ -99,7 +99,7 @@ p { margin: 0; overflow-wrap: anywhere; }
 #orb[data-state="thinking"] .mark-orbit { animation: markOrbit 2.4s linear infinite; }
 
 #knot-bloom {
-  position: absolute; z-index: 4; left: 0; bottom: 55px; width: min(424px, calc(100vw - 44px)); padding: 9px 12px 9px 16px;
+  position: absolute; z-index: 4; left: 0; bottom: 52px; width: 100%; max-height: 94px; overflow: hidden; padding: 7px 10px 7px 12px;
   opacity: 0; pointer-events: none; transform: translateY(10px) scale(.96); transform-origin: bottom left;
   transition: opacity 180ms ease, transform 240ms cubic-bezier(.2,.8,.2,1);
 }
@@ -109,23 +109,24 @@ p { margin: 0; overflow-wrap: anywhere; }
 /* The bridge keeps hover while the pointer crosses from the Knot to the capsule. */
 #knot-bloom::after { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 16px; }
 #app[data-corner$="r"] #knot-bloom::after { right: auto; left: 100%; }
-#knot-shell:hover #knot-bloom, #knot-shell:focus-within #knot-bloom,
-#toolbar.open #knot-bloom, #toolbar[data-knot-state="listening"] #knot-bloom, #toolbar[data-knot-state="thinking"] #knot-bloom,
+#toolbar[data-knot-state="listening"] #knot-bloom, #toolbar[data-knot-state="thinking"] #knot-bloom,
 #app[data-corner$="r"] #knot-shell:hover #knot-bloom, #app[data-corner$="r"] #knot-shell:focus-within #knot-bloom,
-#app[data-corner$="r"] #toolbar.open #knot-bloom, #app[data-corner$="r"] #toolbar[data-knot-state="listening"] #knot-bloom, #app[data-corner$="r"] #toolbar[data-knot-state="thinking"] #knot-bloom {
+#app[data-corner$="r"] #toolbar[data-knot-state="listening"] #knot-bloom, #app[data-corner$="r"] #toolbar[data-knot-state="thinking"] #knot-bloom {
   opacity: 1; transform: none; pointer-events: auto;
 }
 /* Must beat the corner-specific hover rules above. */
 #app #toolbar.quick-open #knot-bloom, #app #toolbar.guiding #knot-bloom { opacity: 0 !important; pointer-events: none !important; }
 .bloom-row { display: flex; align-items: center; gap: 5px; min-height: 25px; }
-.bloom-row + .bloom-row { margin-top: 5px; }
+.bloom-row + .bloom-row { margin-top: 3px; }
 #knot-title { color: var(--marble); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
 #status { flex: 1; min-width: 0; overflow: hidden; color: var(--tx-mut); font-size: 9.5px; white-space: nowrap; text-overflow: ellipsis; }
 #capture-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px; border: 1px solid rgba(217,75,67,.42); border-radius: 7px; background: rgba(35,17,17,.8); color: #ffd9d5; font-size: 9px; font-variant-numeric: tabular-nums; }
 .capture-dot { width: 6px; height: 6px; border-radius: 50%; background: #ff655b; animation: blink 1.2s ease-in-out infinite; }
 #mode { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--hair); border-radius: 9px; }
-#mode button { padding: 2px 8px; border-radius: 6px; color: var(--tx-mut); font-size: 11px; font-weight: 600; }
+#mode button { padding: 2px 6px; border-radius: 6px; color: var(--tx-mut); font-size: 10px; font-weight: 600; }
 #mode button[aria-pressed="true"] { background: rgba(80,108,255,.28); color: #fff; }
+.provider-pick { display: inline-flex; align-items: center; gap: 4px; color: var(--tx-mut); font-size: 9px; white-space: nowrap; }
+.provider-pick select { max-width: 112px; border: 1px solid var(--hair); border-radius: 6px; background: rgba(255,255,255,.06); color: var(--tx-2); font-size: 9px; }
 .icon { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; font-size: 15px; }
 .icon:hover:not(:disabled) { background: rgba(255,255,255,.1); }
 .icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

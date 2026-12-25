@@ -262,20 +262,19 @@ $('decline').addEventListener('click', () => {
 });
 $('stop').addEventListener('click', () => { if (activeTask) api.cancel(activeTask); });
 $('takeover').addEventListener('click', () => api?.localAgent?.takeover('mouse'));
-$('openai-auth')?.addEventListener('click', async () => {
-  const button = $('openai-auth');
+$('codex-auth')?.addEventListener('click', async () => {
+  const button = $('codex-auth');
   button.disabled = true;
   showPanel(true);
   try {
-    const current = await api?.localAgent?.authStatus?.();
-    const result = current?.status === 'signed_in' ? await api.localAgent.signOut() : await api?.localAgent?.signIn?.();
-    button.textContent = result?.status === 'signed_in' ? 'Sign out' : 'Sign in';
-    if (result?.status === 'signed_in') row('completed', 'ChatGPT sign-in', 'Connected.');
-    else if (result?.reason === 'openai_client_id_not_configured') row('blocked', 'ChatGPT sign-in', 'Not configured yet — Calluna needs its OpenAI app client ID before it can open the sign-in window.');
-    else if (result?.reason) row('blocked', 'ChatGPT sign-in', `Could not start sign-in (${result.reason}).`);
-    else row('blocked', 'ChatGPT sign-in', 'Sign-in is unavailable on this build.');
+    const current = await api?.localAgent?.codexStatus?.();
+    const result = current?.status === 'signed_in' ? await api.localAgent.codexSignOut() : await api?.localAgent?.codexSignIn?.();
+    button.textContent = result?.status === 'signed_in' ? 'Sign out of Codex' : 'Sign in with Codex';
+    if (result?.status === 'signed_in') row('completed', 'Codex sign-in', 'Connected. Codex is the reasoning brain; Calluna executes validated actions.');
+    else if (result?.reason) row('blocked', 'Codex sign-in', `Could not start Codex sign-in (${result.reason}).`);
+    else row('blocked', 'Codex sign-in', 'Codex is unavailable on this build.');
   } catch (_) {
-    row('blocked', 'ChatGPT sign-in', 'Could not start sign-in.');
+    row('blocked', 'Codex sign-in', 'Could not start Codex sign-in.');
   } finally { button.disabled = false; }
 });
 
@@ -380,6 +379,10 @@ function renderMode(mode) {
 for (const button of document.querySelectorAll('#mode button')) {
   button.addEventListener('click', () => api?.setMode(button.dataset.mode).then(renderMode));
 }
+$('brain-provider')?.addEventListener('change', async (event) => {
+  const selected = await api?.localAgent?.selectProvider?.(event.target.value);
+  if (selected) row('finding', 'Brain', selected === 'codex' ? 'Codex selected; Calluna remains the executor.' : 'OpenAI-compatible fallback selected.');
+});
 
 function renderState(state) {
   if (!state) return;

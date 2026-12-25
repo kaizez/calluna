@@ -26,6 +26,19 @@ function createLocalAgent({ provider, visualContext, contextPack, pipeline, task
     emit('started', { id: active.id, source });
     try {
       const pack = contextPack?.read?.() || { status: 'unavailable', tools: [], infra: {}, memory: {}, preferences: {} };
+      if (provider?.id === 'codex' && typeof provider.plan === 'function') {
+        const observation = await see();
+        const result = await provider.plan({ goal: text, context: observation.context, pack, signal: controller.signal });
+        if (controller.signal.aborted) return { status: 'stopped', reason: active.reason || 'stopped' };
+        if (result?.status !== 'available') { emit('unavailable', { reason: result?.reason || 'codex_unavailable' }); return { status: 'unavailable', reason: result?.reason || 'codex_unavailable' }; }
+        if (!Array.isArray(result.actions) || !result.actions.length) { emit('blocked', { reason: 'codex_empty_plan' }); return { status: 'blocked', reason: 'codex_empty_plan' }; }
+        const submitted = pipeline?.submit?.({ source: 'local_agent', steps: result.actions, correlationId: `codex-${active.id.slice(0, 24)}` });
+        if (!submitted || submitted.status === 'blocked' || submitted.status === 'escalated') { emit('blocked', { reason: 'local_capability_rejected' }); return { status: 'blocked', reason: 'local_capability_rejected' }; }
+        emit('action', { taskId: submitted.taskId, name: 'codex_validated_plan', count: result.actions.length });
+        await tasks?.settled?.(submitted.taskId);
+        const final = tasks?.get?.(submitted.taskId);
+        return final?.status === 'completed' ? { status: 'completed', actions: result.actions.length } : { status: 'blocked', reason: 'local_action_blocked' };
+      }
       const system = ['You are Calluna local desktop agent.', 'Use only the supplied local tools. Coordinate candidates are advisory and never executable.', 'Every consequential action goes through the existing validation and confirmation gate. Stop when the user takes over.', `Hermes context pack state: ${pack.status || 'unavailable'} (stale is not fresh truth).`, `Context pack: ${JSON.stringify(pack)}`].join('\n');
       history.unshift({ role: 'system', content: system });
       for (let turn = 0; turn < MAX_TURNS; turn += 1) {

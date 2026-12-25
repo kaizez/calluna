@@ -14,7 +14,7 @@ const { createUpdater, disabledReason } = require('./updater');
 
 const IPC_CHANNELS = Object.freeze(['overlay:get-state', 'overlay:set-visible', 'screen:list', 'screen:capture', 'visual-context:request', 'visual-targets:request']);
 const POINTER_CHANNELS = Object.freeze(['overlay:set-interactive']);
-const BACKEND_CHANNELS =Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'local-agent:submit', 'local-agent:stop', 'local-agent:takeover', 'openai-auth:status', 'openai-auth:sign-in', 'openai-auth:sign-out', 'hermes-context:status', 'hermes-context:sync', 'mode:set', 'backend:get-info']);
+const BACKEND_CHANNELS =Object.freeze(['task:submit', 'task:confirm', 'task:cancel', 'local-agent:submit', 'local-agent:stop', 'local-agent:takeover', 'codex:status', 'codex:sign-in', 'codex:sign-out', 'provider:select', 'openai-auth:status', 'openai-auth:sign-in', 'openai-auth:sign-out', 'hermes-context:status', 'hermes-context:sync', 'mode:set', 'backend:get-info']);
 const VOICE_CHANNELS = Object.freeze(['voice:get-state', 'voice:listen', 'voice:cancel']);
 const UPDATE_CHANNELS =Object.freeze(['update:get-state', 'update:check', 'update:download', 'update:later', 'update:restart']);
 const MAX_CAPTURE_SOURCES = 16;
@@ -272,7 +272,10 @@ function createDesktopRuntime(electron, options = {}) {
     handle('task:submit', async (text) => {
       if (!backend) return { ok: false, message: 'The backend is not running.' };
       try {
-        if (backend.agentProvider?.available?.()) return { ok: true, localAgent: true, result: await backend.agent.run(String(text ?? '').slice(0, 4000), 'typed') };
+        if (backend.agentProvider?.available?.()) {
+          const result = await backend.agent.run(String(text ?? '').slice(0, 4000), 'typed');
+          return { ok: result?.status === 'completed', localAgent: true, result, ...(result?.status !== 'completed' ? { message: result?.reason || 'Codex is unavailable; no action was taken.' } : {}) };
+        }
         const reply = await backend.pipeline.submitText({ source: 'typed', text: String(text ?? '') });
         return reply.status === 'escalated' ? { ok: false, escalated: true, message: reply.message } : { ok: true, ...reply };
       }
@@ -283,6 +286,10 @@ function createDesktopRuntime(electron, options = {}) {
     handle('local-agent:submit', async (value) => backend?.agent ? backend.agent.run(String(value?.text || value || '').slice(0, 4000), String(value?.source || 'typed')) : { status: 'unavailable', reason: 'backend_unavailable' });
     handle('local-agent:stop', () => Boolean(backend?.agent?.stop('user_stop')));
     handle('local-agent:takeover', (value) => Boolean(backend?.agent?.takeover(String(value?.source || 'user'))));
+    handle('codex:status', () => backend?.codexProvider?.status?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('codex:sign-in', () => backend?.codexProvider?.signIn?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('codex:sign-out', () => backend?.codexProvider?.signOut?.() || { status: 'unavailable', reason: 'backend_unavailable' });
+    handle('provider:select', (value) => backend?.agentProvider?.select?.(value) || 'codex');
     handle('openai-auth:status', () => backend?.auth?.status?.() || { status: 'unavailable', reason: 'backend_unavailable' });
     handle('openai-auth:sign-in', () => backend?.auth?.signIn?.() || { status: 'unavailable', reason: 'backend_unavailable' });
     handle('openai-auth:sign-out', () => backend?.auth?.signOut?.() || { status: 'unavailable', reason: 'backend_unavailable' });
