@@ -119,6 +119,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
         );
       }
       if (name === "lesson") webContents.lesson = data;
+      if (name === "speak") options.spoke?.(data);
       if (name === "end") {
         webContents.last = data;
         ends.emit("end", data);
@@ -152,6 +153,8 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
         fakeBar.observe = (frame)=>guard.observe(frame,true);
         fakeBar.take = media;
       }
+      if (fakeBar.options.memory) memory = fakeBar.options.memory;
+      fakeBar.listen = () => (voice = true);
       fakeBar.uncertain = () => {
         guard.unverified = true;
         guard.reason = "scroll";
@@ -1046,3 +1049,43 @@ for (const platform of ["darwin", "win32", "linux"]) {
     },
   );
 }
+
+test("Kaori context reaches the AI and its reply is spoken", async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "kaori-main-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const { Kaori } = require("../app/kaori");
+  const asked = [];
+  const heard = [];
+  const spoken = [];
+  let client;
+  class Client {
+    constructor(_, callbacks) {
+      client = callbacks;
+    }
+    async ask(text) {
+      asked.push(text);
+    }
+    audio(bytes) {
+      heard.push([...bytes]);
+    }
+    interrupt() {}
+    close() {}
+  }
+  const command = loadCommand(t, Client, {}, () => ({ x: 0, y: 0 }), {
+    memory: new Kaori(path.join(folder, "kaori.json")),
+    spoke: (speech) => spoken.push(speech.text),
+  });
+  await command({}, "kaori remember wiki means the team notes tab");
+  assert.equal(command.last().text, "Kaori saved that.");
+  assert.deepEqual(asked, []);
+  await command({}, "open Jellyfin");
+  assert.deepEqual(asked, ["open Jellyfin"]);
+  for (const entry of ["- jellyfin:", "- folia:", "- wiki: the team notes tab"])
+    assert.ok(client.preferences.includes(entry), entry);
+  client.done("Opened Jellyfin.");
+  assert.deepEqual(spoken, ["Opened Jellyfin."]);
+  command.bar.listen();
+  t.after(() => command.stop());
+  require("electron").ipcMain.emit("audio", {}, Buffer.from([1, 2]));
+  assert.deepEqual(heard, [[0, 0]]);
+});
