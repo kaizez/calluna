@@ -22,9 +22,10 @@ jobs:
       - run: npm run check
       - name: Build the unsigned installer and archive
         # The default copyright line has a © that the Windows NSIS wrapper garbles.
+        shell: bash
         run: >-
           npm run dist -- --win --x64 --publish never
-          -c.copyright="Copyright 2026 Saad Kamal and Opensky contributors"
+          --config.copyright="Copyright 2026 Saad Kamal and Opensky contributors"
       - name: Check the packaged app against this commit
         shell: bash
         run: |
