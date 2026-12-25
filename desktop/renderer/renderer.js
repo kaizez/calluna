@@ -265,11 +265,17 @@ $('takeover').addEventListener('click', () => api?.localAgent?.takeover('mouse')
 $('openai-auth')?.addEventListener('click', async () => {
   const button = $('openai-auth');
   button.disabled = true;
+  showPanel(true);
   try {
     const current = await api?.localAgent?.authStatus?.();
     const result = current?.status === 'signed_in' ? await api.localAgent.signOut() : await api?.localAgent?.signIn?.();
     button.textContent = result?.status === 'signed_in' ? 'Sign out' : 'Sign in';
-    if (result?.reason) row('blocked', 'ChatGPT sign-in', result.reason);
+    if (result?.status === 'signed_in') row('completed', 'ChatGPT sign-in', 'Connected.');
+    else if (result?.reason === 'openai_client_id_not_configured') row('blocked', 'ChatGPT sign-in', 'Not configured yet — Calluna needs its OpenAI app client ID before it can open the sign-in window.');
+    else if (result?.reason) row('blocked', 'ChatGPT sign-in', `Could not start sign-in (${result.reason}).`);
+    else row('blocked', 'ChatGPT sign-in', 'Sign-in is unavailable on this build.');
+  } catch (_) {
+    row('blocked', 'ChatGPT sign-in', 'Could not start sign-in.');
   } finally { button.disabled = false; }
 });
 
