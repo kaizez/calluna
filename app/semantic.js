@@ -24,7 +24,9 @@ const within = (item, frame) => {
   );
 };
 const only = (found, none, many) =>
-  found.length === 1 ? { item: found[0] } : { why: found.length ? many : none };
+  found.length === 1
+    ? { item: found[0] }
+    : { why: found.length ? many : none, ambiguous: found.length > 1 };
 
 // The box at the bottom of the chat. The search box is at the top.
 function composeBox(items, frame) {
@@ -34,7 +36,7 @@ function composeBox(items, frame) {
   );
   return only(
     boxes,
-    "No message box is visible at the bottom of the WhatsApp window. Open the chat first.",
+    "The message box was not found by name at the bottom of the WhatsApp window.",
     "More than one box could be the message box.",
   );
 }
@@ -70,6 +72,40 @@ function popupButton(items, frame) {
     found,
     "No button that safely closes a popup was found. Ask the user to close it.",
     "More than one button could close this. Ask the user to close it.",
+  );
+}
+
+// A point the AI sees on its picture can stand in for a box that the controls
+// don't name. It has to be where a message box sits in the window in front now,
+// and not on any control that does have a name.
+function composePoint({ x, y }, frame, items) {
+  if (
+    !frame ||
+    !within({ left: x, top: y, w: 0, h: 0 }, frame) ||
+    y < frame.y + frame.h * 0.7
+  )
+    return false;
+  return !(items ?? []).some(
+    (item) =>
+      x >= item.left &&
+      x < item.left + item.w &&
+      y >= item.top &&
+      y < item.top + item.h,
+  );
+}
+// Whether the keys are now in a box of that size and place. The whole page or
+// window having them says nothing.
+function composeFocused(at, point) {
+  const { field, frame } = at ?? {};
+  return (
+    !!field &&
+    !!frame &&
+    point.x >= field.x &&
+    point.x < field.x + field.w &&
+    point.y >= field.y &&
+    point.y < field.y + field.h &&
+    field.h <= frame.h * 0.35 &&
+    field.y + field.h / 2 >= frame.y + frame.h * 0.6
   );
 }
 
@@ -156,6 +192,8 @@ module.exports = {
   composeBox,
   sendButton,
   popupButton,
+  composePoint,
+  composeFocused,
   discover,
   settle,
   confirm,

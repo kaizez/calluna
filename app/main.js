@@ -706,7 +706,7 @@ function topFrame() {
   }
 }
 const guard = new Guard({
-  report: (action, ok, why) => task.record(action, ok, why),
+  report: (...result) => task.record(...result),
   access: platformAccess((read) => marks.behind(() => pinMarks.behind(read))),
   scope: windowOnly,
   scrollChanged: scrollCheck(nativeImage),
@@ -3615,7 +3615,7 @@ function connect() {
       config.preferences,
       memory?.context(),
       "Click inside a text box itself, not a link or button beside it, before typing. After opening an app, don’t move, resize, maximize or snap its window unless the user asks. When the user asks to keep or pin an annotation, draw it with label or box if it isn’t drawn yet. Opensky keeps it; don’t click or press anything for that.",
-      "You do the reasoning. Opensky is your hands and memory: it finds named targets, keeps pinned annotations and task state, and checks results. To change or remove an annotation use mark_update or mark_delete, never a click. In WhatsApp use the message box and send targets, and check that the chat is the right one before sending. Report what a result says; if something was not confirmed or is blocked, say exactly that.",
+      "You do the reasoning. Opensky is your hands and memory: it finds named targets, keeps pinned annotations and task state, and checks results. To change or remove an annotation use mark_update or mark_delete, never a click. In WhatsApp use the message box and send targets, and check that the chat is the right one before sending. A message box that is not found by name says nothing about which chat is open. Never ask the user to open a chat whose header is showing. Report what a result says; if something was not confirmed or is blocked, say exactly that.",
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
     ]
@@ -3730,19 +3730,21 @@ function connect() {
           lesson;
         const unsent =
           !ranHere(request) && task.unsent() && !/[?？]/.test(message);
+        // The reply can't say that a chat never opened after it was seen open.
+        const said = task.truthful(message);
         task.finish(!unchecked && !unsent, message);
         finish(
           unsent
             ? tr("Couldn’t confirm the message was sent. Check the chat.") +
                 "\n" +
-                tr(message)
-            : tr(message),
+                (said ?? tr(message))
+            : (said ?? tr(message)),
           !unsent && acted && message.length <= 48 && !/[\n?]/.test(message)
             ? "done"
             : "reply",
         );
         if (!unchecked && !unsent && config.speakReplies !== false)
-          sayAloud(tr(message));
+          sayAloud(said ?? tr(message));
       };
       // A workflow stopped at the step it couldn't confirm. That stays so.
       if (!guard.uncertain || lesson || ranHere(request)) return end();

@@ -26,13 +26,15 @@ A `target` step names a control, and Opensky looks for it in the window in front
 | `send` | The one button named Send, never a link | The Send button is gone and the box is still there |
 | `close popup` | Not now, No thanks, Maybe later, Skip or Dismiss. Otherwise OK or Close, never a window’s own Close | That button is gone |
 
+**When the message box isn’t named.** WhatsApp can show a box that its controls don’t list. Opensky then says only that the box was not found, never that the chat is closed. The AI may point at the box on its newest picture by adding `x` and `y` to the `message box` target. That point is used only if WhatsApp is in front, the point is in the bottom of its window and no named control is there. It is clicked with the usual question, and text follows only if Windows reports that a box of that size at that point now has the keyboard. If the controls can’t confirm the text afterwards, the AI compares it on the picture and doesn’t type it again. A spot that failed isn’t clicked again. After two failed points, or five lookups without one, nothing more is sent and you are told what is blocked.
+
 The click goes the usual way: the same questions, the same checks, sent once. Sending is always marked as sending, so it asks unless you chose **Never**. `close popup` won’t touch a window that offers Cancel, Yes, Delete, Allow and the like, and never answers a default-browser prompt with OK or Close. It does not press **Try again**, which could repeat whatever failed.
 
-**Limits.** Opensky never reads what is in a text box, so it can’t compare the words. The AI checks them on the picture, and the question before sending is yours. It can’t read which chat is open either. The targets need Windows, where text boxes are known, and the WhatsApp desktop app. They have been tested with stand-in windows, not with WhatsApp itself.
+**Limits.** Opensky never reads what is in a text box, so it can’t compare the words. The AI checks them on the picture, and the question before sending is yours. It can’t read which chat is open either: the AI reads the header on its picture and marks it as your own chat, and Opensky keeps that apart from finding, focusing, typing and sending. A reply that then says the chat never opened is replaced with what was actually reached (English replies only). The targets need Windows, where text boxes are known, and the WhatsApp desktop app. They have been tested with stand-in windows, not with WhatsApp itself.
 
 ## Longer tasks
 
-Opensky keeps the words of your request, the number of steps and whether the last one could be checked, and sends that back with each result. After three steps in a row that couldn’t be confirmed, nothing more is sent for that request and the AI is told to say what is blocked. The state is in memory only and goes with the next request.
+Opensky keeps the words of your request, the number of steps and whether the last one could be checked, and sends that back with each result. After three steps in a row that couldn’t be confirmed (finding the message box has its own limit, above), nothing more is sent for that request and the AI is told to say what is blocked. The state is in memory only and goes with the next request.
 
 An app or shortcut that Opensky doesn’t have no longer ends a Gemini Live request with **That didn’t work**. The AI is told why, and may correct it twice.
 

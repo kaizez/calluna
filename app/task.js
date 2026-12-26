@@ -30,6 +30,15 @@ const wantsMessage = (goal) =>
 const ownChat =
   /\bmyself\b|\bmy ?self\b|\bmy own\b|\bmessage yourself\b|\bto me\b|\btext me\b|自己/i;
 const asks = (reply) => /[?？]/.test(reply ?? "");
+// Handing a step back to the person, instead of asking what they want.
+const handsBack =
+  /\b(?:(?:can|could|would|will) you|please) (?:please |help (?:me )?(?:to )?)?(?:open|click|tap|select)\b|(?:帮我|幫我|请你|請你).{0,6}(?:打开|打開|点击|點擊)/i;
+// Saying that the chat never opened.
+const notOpened =
+  /\bchat\b[^.!?]{0,30}(?:\b(?:hasn|isn|didn|wasn)[’']?t\b|\b(?:has|is|did|was) not\b|\bnever\b)[^.!?]{0,15}\bopen|\b(?:couldn[’']?t|could not|can[’']?t|cannot|unable to|failed to) open\b[^.!?]{0,30}\bchat\b/i;
+// How often a message box may be missed: in all, and after pointing at it.
+const lookups = 5,
+  pointed = 2;
 // Words that give up a request, or start another one.
 const leaves =
   /^\s*(?:open|close|scroll|click|press|type|stop|cancel|never ?mind|forget)\b/i;
@@ -58,6 +67,10 @@ class Task {
     this.done = [];
     this.typed = new Set();
     this.drafted = this.sendTried = this.sent = this.declined = false;
+    // What is known about the way to a sent message. Each is its own state, and
+    // failing to find one control never takes back another.
+    this.chat = this.boxSeen = this.focus = this.entered = false;
+    this.misses = this.pointedMisses = 0;
     this.resumed = false;
     this.nudged = {};
   }
@@ -106,17 +119,58 @@ class Task {
   }
   // Called before steps go out, so that a stop part way still counts them.
   attempt(steps) {
+    this.saw(steps);
     if (steps.some(sends)) this.sendTried = true;
+  }
+  // The AI reads the header on its picture. Opensky can't read it itself.
+  saw(steps) {
+    if (steps.some((step) => step.chat === "self")) this.chat = true;
+  }
+  // The furthest point that is known to be reached.
+  reached() {
+    if (this.sent) return "the message was sent and checked";
+    if (this.sendTried) return "Send was used, but the result is not confirmed";
+    const chat = this.chat
+      ? "the self-chat is open"
+      : "which chat is open is not confirmed";
+    if (this.drafted) return chat + "; the text is in the message box";
+    if (this.entered)
+      return chat + "; the text was typed but the controls can’t confirm it";
+    if (this.focus) return chat + "; the message box has the keyboard";
+    if (this.boxSeen) return chat + "; the message box is visible";
+    return chat;
   }
   wrote(text) {
     if (typeof text === "string" && text) this.typed.add(text);
   }
   // `ok` is true only if the result could be checked.
-  record(action, ok, why = "") {
+  record(action, ok, why = "", seen = {}) {
+    const { visual, typed, chat } = seen;
+    if (chat) this.chat = true;
     this.steps++;
     this.last = action + (ok ? ": verified" : ": not confirmed");
     this.done = [...this.done, this.last].slice(-12);
-    if (action === "target message box" && ok) this.drafted = true;
+    if (action === "target message box") {
+      if (visual) this.boxSeen = true;
+      if (ok || typed) this.boxSeen = this.focus = this.entered = true;
+      if (ok) this.drafted = true;
+      // Nothing was typed. This has its own bound, so that a box the controls
+      // don't name can still be pointed at.
+      if (!ok && !typed) {
+        this.misses++;
+        if (visual) this.pointedMisses++;
+        if (this.pointedMisses >= pointed || this.misses >= lookups) {
+          this.status = "failed";
+          this.blocker = `${this.reached()}; ${
+            this.pointedMisses
+              ? "focus could not be obtained after bounded recovery."
+              : "the message box was not found by name and was not pointed at on the picture."
+          }`;
+        }
+        return;
+      }
+      this.misses = this.pointedMisses = 0;
+    }
     if (action === "target send" && ok) this.sent = this.sendTried = true;
     if (ok) {
       this.failures = 0;
@@ -143,7 +197,8 @@ class Task {
   // The AI ended its turn. If the request clearly isn't finished, this is what
   // to tell it, a few times at most. Otherwise "".
   carryOn(reply) {
-    if (!this.unfinished() || asks(reply)) return "";
+    if (!this.unfinished() || (asks(reply) && !handsBack.test(reply)))
+      return "";
     const stage = this.drafted ? "send" : "draft";
     if (this.nudges >= 4 || (this.nudged[stage] ?? 0) >= 2) return "";
     this.nudged[stage] = (this.nudged[stage] ?? 0) + 1;
@@ -157,10 +212,20 @@ class Task {
       return "Check in the chat whether the message is there. Do not send it again. Report what you see.";
     if (this.drafted)
       return 'compare the text in the message box with what was asked, then use target "send" once.';
+    if (this.entered)
+      return 'compare the text on the new image and do not type it again. If it is right, use target "send" once. If Send is not found by name but you see it, click it once with effect send.';
+    const box =
+      'use target "message box" followed by one type step. If the box is not found by name but you see it, give that target x and y at its middle on the new image. Do not ask the user to open the chat or click for you.';
+    if (this.chat)
+      return (
+        "the user’s own chat was already seen open. If its header still shows, do not open WhatsApp or search for the chat again: " +
+        box +
+        " If the message is already in the chat, do not write it again."
+      );
     return (
       "open WhatsApp if it is not in front, find the chat, " +
       (ownChat.test(this.goal)
-        ? "confirm from its header that it is the user's own chat, marked (You) or Message yourself, and stop if you cannot confirm it, "
+        ? 'confirm from its header that it is the user\'s own chat, marked (You) or Message yourself, set chat "self" on your next step, and stop if you cannot confirm it, '
         : "confirm from its header that it is the right chat, ") +
       'then use target "message box" followed by one type step. If the message is already in the chat, do not write it again.'
     );
@@ -169,6 +234,7 @@ class Task {
   summary() {
     return [
       `Task state (data): goal ${JSON.stringify(this.goal)}`,
+      "reached: " + this.reached(),
       this.done.length && "steps so far: " + this.done.join("; "),
       this.typed.size && "text was already typed",
       this.sendTried &&
@@ -179,6 +245,18 @@ class Task {
       .filter(Boolean)
       .join("; ")
       .concat(".");
+  }
+  // Replaces a reply that says the chat never opened after it was seen open.
+  // Null keeps the reply.
+  truthful(reply) {
+    if (!this.chat || !notOpened.test(reply ?? "")) return null;
+    const next =
+      this.status === "failed"
+        ? this.blocker
+        : this.sendTried || this.drafted || this.entered
+          ? this.reached() + "."
+          : this.reached() + "; the message has not been typed.";
+    return next[0].toUpperCase() + next.slice(1);
   }
   // The request is over. A block or a named browser doesn't carry into the
   // next one, even if its words never arrive. A question keeps the goal.
@@ -198,6 +276,7 @@ class Task {
     if (!this.steps) return "";
     return [
       `Task state (data): goal ${JSON.stringify(this.goal)}; steps ${this.steps}; last ${this.last}.`,
+      (this.chat || this.misses) && "Reached: " + this.reached() + ".",
       this.failures &&
         `Unconfirmed in a row: ${this.failures} of ${this.budget}. Look at the new image and find the target again; never reuse old coordinates.`,
       this.status === "failed" && "Blocked: " + this.blocker,

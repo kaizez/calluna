@@ -136,7 +136,7 @@ An AI has one tool, called `desktop`, and these are the only things it can do wi
 | `copy_region` | Copies an image of part of the screen to the clipboard | Requires a position, width and height. Missing coordinates never mean the whole screen. |
 | `record` | Records the screen without sound | 1 to 15 seconds |
 | `wait` | Waits 400 milliseconds | |
-| `target` | Finds the WhatsApp message box or Send button, or a button that closes a popup | Named controls only, no coordinates. [Details](docs/reliability.md#named-targets) |
+| `target` | Finds the WhatsApp message box or Send button, or a button that closes a popup | Named controls only. A message box that isn’t named can be pointed at, and must then get the keyboard before anything is typed. [Details](docs/reliability.md#named-targets) |
 | `mark_create`, `mark_update`, `mark_delete`, `mark_list` | Keeps, changes, removes or lists pinned annotations | They never click |
 
 With every step, the AI must also say what the step causes: pay, delete, send, move, run, agree or nothing. That can only make Opensky ask more often, never less.
@@ -745,7 +745,7 @@ You never have to fight Opensky for your computer.
 | Choose **Stop** in the menu bar or tray | Stops everything, even when the bar is hidden |
 | Run `opensky --stop` | The same, for a shortcut on Linux |
 
-**Long requests.** If an AI in a Gemini Live conversation ends its turn while a WhatsApp message you asked to send clearly isn’t sent, Opensky asks the same conversation to go on, with a new picture: at most twice for each stage and four times in all. It doesn’t after a question, a “no” or once **Send** was used. If the message still can’t be confirmed, Opensky says so instead of **Done**. A named target looks up to three times before it reports that a control is missing. After opening an app, Opensky tells apart one that’s in front, one that has a window elsewhere and one with no window yet.
+**Long requests.** If an AI in a Gemini Live conversation ends its turn while a WhatsApp message you asked to send clearly isn’t sent, Opensky asks the same conversation to go on, with a new picture: at most twice for each stage and four times in all. It doesn’t after a question, a “no” or once **Send** was used. If the message still can’t be confirmed, Opensky says so instead of **Done**. Your own chat being open, the message box being visible or having the keyboard, the text and the send are kept apart, so a control that can’t be found doesn’t undo an earlier one, and the request goes on from what was reached. A reminder also follows if the AI only asks you to open or click something for it. A named target looks up to three times before it reports that a control is missing. After opening an app, Opensky tells apart one that’s in front, one that has a window elsewhere and one with no window yet.
 
 ### Rules
 

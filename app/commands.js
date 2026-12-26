@@ -317,7 +317,7 @@ const maxSteps = 8;
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch. In WhatsApp use target: "message box" followed by one type step, then target "send" in a later call. Use target "close popup" for a notice or default-browser prompt that is in the way. A target step comes first and uses no coordinates. mark_create (shape, text, x, y, w, h), mark_update, mark_delete and mark_list change pinned annotations; never click to do that.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch. In WhatsApp use target: "message box" followed by one type step, then target "send" in a later call. Use target "close popup" for a notice or default-browser prompt that is in the way. A target step comes first and uses no coordinates. Only if "message box" was not found by name and you see it on the latest image, give that target x and y at its middle, with the type step. Set chat: "self" on a step when the latest image shows the header of the user\'s own chat, marked (You) or Message yourself. mark_create (shape, text, x, y, w, h), mark_update, mark_delete and mark_list change pinned annotations; never click to do that.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -351,6 +351,12 @@ const tool = {
                 "Without an id, words from the pinned annotation that is meant.",
             },
             shape: { type: "string", enum: shapes },
+            chat: {
+              type: "string",
+              enum: ["self"],
+              description:
+                "Only when the latest image shows that the open WhatsApp chat is the user's own.",
+            },
             dy: {
               type: "integer",
               minimum: -3000,
@@ -502,8 +508,8 @@ function validate(steps) {
         index ||
         !targets.includes(s.text) ||
         (steps.length > 1 && !typing) ||
-        x != null ||
-        y != null
+        // A point is only a stand-in for a message box that text follows.
+        ((x != null || y != null) && !(typing && x != null && y != null))
       )
         throw new InvalidPlan(
           "Unsupported action",

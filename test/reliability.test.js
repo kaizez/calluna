@@ -150,7 +150,7 @@ test("the message box and Send are told apart from links and search", () => {
   assert.equal(semantic.sendButton(items, frame).item.role, "button");
   assert.match(
     semantic.composeBox(map(search), frame).why,
-    /No message box is visible/,
+    /was not found by name/,
   );
   assert.match(
     semantic.sendButton(map(compose, link), frame).why,
@@ -523,7 +523,7 @@ test("the app wires pins, task state and targets into the one model loop", () =>
   );
   for (const wired of [
     /annotationIntent\(text\)\?\.action === "pin" \? null/,
-    /report: \(action, ok, why\) => task\.record/,
+    /report: \(\.\.\.result\) => task\.record/,
     /pins\.describe\(\)/,
     /task\.refuse\(steps\)/,
     /task\.finish\(false\)/,
