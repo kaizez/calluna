@@ -28,6 +28,38 @@ const only = (found, none, many) =>
     ? { item: found[0] }
     : { why: found.length ? many : none, ambiguous: found.length > 1 };
 
+// How WhatsApp marks the person's own chat.
+const ownRow =
+  /[(（](?:you|你|您)[)）]|message yourself|给自己发消息|傳訊息給自己/i;
+// The chat list is on the left of the window, under its search box.
+function inChatList(item, frame) {
+  return (
+    within(item, frame) &&
+    item.left + item.w / 2 < frame.x + frame.w / 2 &&
+    item.top + item.h / 2 > frame.y + frame.h * 0.1
+  );
+}
+function selfRow(items, frame) {
+  return only(
+    items.filter((item) => ownRow.test(item.name) && inChatList(item, frame)),
+    "Your own chat’s row was not found by name in the WhatsApp chat list.",
+    "More than one control could be your own chat.",
+  );
+}
+// The same stand-in as for the message box, for a row the AI sees.
+function rowPoint({ x, y }, frame, items) {
+  const spot = { left: x, top: y, w: 0, h: 0 };
+  return (
+    !!frame &&
+    inChatList(spot, frame) &&
+    !(items ?? []).some((i) => on(i, x, y))
+  );
+}
+const on = (item, x, y) =>
+  x >= item.left &&
+  x < item.left + item.w &&
+  y >= item.top &&
+  y < item.top + item.h;
 // The box at the bottom of the chat. The search box is at the top.
 function composeBox(items, frame) {
   const boxes = (items.boxes ?? []).filter(
@@ -85,13 +117,7 @@ function composePoint({ x, y }, frame, items) {
     y < frame.y + frame.h * 0.7
   )
     return false;
-  return !(items ?? []).some(
-    (item) =>
-      x >= item.left &&
-      x < item.left + item.w &&
-      y >= item.top &&
-      y < item.top + item.h,
-  );
+  return !(items ?? []).some((item) => on(item, x, y));
 }
 // Whether the keys are now in a box of that size and place. The whole page or
 // window having them says nothing.
@@ -125,6 +151,7 @@ async function discover(guard, name) {
     };
   const find = {
     "message box": composeBox,
+    "self chat": selfRow,
     send: sendButton,
     "close popup": popupButton,
   }[name];
@@ -156,6 +183,13 @@ async function confirm(guard, name, item) {
           ok: true,
           text: "Verified: the message box changed and a Send button is showing. Opensky does not read the words, so compare them on the new image before you send.",
         };
+    } else if (name === "self chat") {
+      // A box to write in shows that some chat is open, not whose it is.
+      if (now.frame && composeBox(now.items, now.frame).item)
+        return {
+          ok: true,
+          text: 'A chat is open now. Check that its header is your own chat, marked (You) or Message yourself, and set chat "self" on your next step.',
+        };
     } else if (name === "send") {
       if (
         now.frame &&
@@ -181,6 +215,8 @@ async function confirm(guard, name, item) {
     text: {
       "message box":
         "Could not confirm that the text is in the message box. Do not send. Look at the new image.",
+      "self chat":
+        'The row was clicked, but the controls can’t show that a chat opened. Look at the new image. If its header is your own chat, set chat "self" on your next step and go on. If no chat opened, try another point on the row, or press primary+f, search for your own name and open that result.',
       send: "Could not confirm that the message was sent. Do not press Send again. Tell the user to check the chat.",
       "close popup":
         "The popup still seems to be there. Do not continue past it; tell the user.",
@@ -190,6 +226,8 @@ async function confirm(guard, name, item) {
 
 module.exports = {
   composeBox,
+  selfRow,
+  rowPoint,
   sendButton,
   popupButton,
   composePoint,

@@ -1319,3 +1319,29 @@ test("a pause that was left behind doesn’t block the next one", async (t) => {
     [true, false, true],
   );
 });
+
+test("a reply that WhatsApp’s window isn’t visible is checked first", async (t) => {
+  const id = require.resolve("../app/controls/front");
+  const real = require(id);
+  const original = require.cache[id];
+  require.cache[id] = {
+    loaded: true,
+    exports: {
+      ...real,
+      frontApp: () => ({ id: "WhatsApp.Root.exe", name: "WhatsApp.Root" }),
+      visibleApps: () => ["whatsapp.root.exe"],
+    },
+  };
+  t.after(() => {
+    if (original) require.cache[id] = original;
+    else delete require.cache[id];
+  });
+  const { command, seen, settle } = pausable(t, { platform: "win32" });
+  await command({}, "open WhatsApp and text myself hello");
+  seen.client.done(
+    "I tried opening WhatsApp, but its window isn’t visible yet.",
+  );
+  await settle();
+  assert.match(command.last().text, /WhatsApp is open; /);
+  assert.doesNotMatch(command.last().text, /isn’t visible/);
+});

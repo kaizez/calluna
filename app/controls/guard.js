@@ -286,7 +286,7 @@ class Guard {
     this.backgroundWindow = this.backgroundAnchor = null;
     this.concurrent = false;
     // A message box that was only pointed at, and whether text reached it.
-    this.compose = this.dud = null;
+    this.compose = this.dud = this.rowDud = null;
     this.entered = false;
   }
   get signal() {
@@ -669,13 +669,16 @@ class Guard {
   async aim(capture, [step, ...rest], dispatch, check) {
     const name = step.text;
     const box = name === "message box";
-    // What the AI says it sees holds even if nothing can be sent.
-    const chat = [step, ...rest].some((each) => each.chat === "self");
+    const row = name === "self chat";
+    // What the AI says it sees holds even if nothing can be sent. A chat that
+    // still has to be opened can't be the open one.
+    const chat = !row && [step, ...rest].some((each) => each.chat === "self");
     const found = await semantic.settle(this, name);
     check();
     if (capture !== this.capture || capture.observation !== this.observation)
       stale();
     let item = found.item;
+    // A button or a chat row found by name is bound by identity.
     const button = !box;
     if (
       item &&
@@ -689,24 +692,34 @@ class Guard {
     // picture can stand in, with every check and question of any other click.
     // Two boxes that could both be it are never settled this way.
     let point = null;
-    if (!item && box && !found.ambiguous && step.x != null && rest.length) {
+    if (
+      !item &&
+      (row || (box && rest.length)) &&
+      !found.ambiguous &&
+      step.x != null
+    ) {
       const frame = (await this.focused())?.frame;
       check();
-      // A spot that didn't give the box the keyboard isn't clicked again.
+      // A spot that didn't work isn't clicked again.
+      const dud = row ? this.rowDud : this.dud;
+      const fits = row ? semantic.rowPoint : semantic.composePoint;
       if (
         /whatsapp/i.test(this.front()?.id ?? "") &&
-        semantic.composePoint(step, frame, found.items) &&
-        !(this.dud && repeats(asClick(step), asClick(this.dud)))
+        fits(step, frame, found.items) &&
+        !(dud && repeats(asClick(step), asClick(dud)))
       )
         point = { x: step.x, y: step.y };
     }
     if (!item && !point) {
       capture.unsent = true;
       const why = found.why ?? "That control changed before it could be used.";
-      const visual = box && step.x != null;
+      const visual = (box || row) && step.x != null;
       this.report("target " + name, false, why, { visual, chat });
-      const next =
-        box && !found.ambiguous
+      const next = row
+        ? visual
+          ? " The point given can’t be used: it is not in the chat list of this window, it is on a named control, or a click there already failed. Give another point on the row, or press primary+f, search for your own name and open that result."
+          : ' If you can see the row marked (You) on the new image, use target "self chat" again with x and y at its middle.'
+        : box && !found.ambiguous
           ? visual
             ? " The point given can’t be used: it is not where a message box can be in this window, it is on a named control, or a click there already failed."
             : ' If you can see the message box on the new image, use target "message box" again with x and y at its middle on that image, followed by the type step.'
@@ -723,11 +736,11 @@ class Guard {
     };
     capture.observation.map = Promise.resolve(found.items ?? []);
     // A text box has no native press, so only a button is bound by identity.
-    if (button) capture.goal = { step: click, item, semantic: true };
+    if (button && item) capture.goal = { step: click, item, semantic: true };
     let result;
     // The result is counted once, here, after the window was looked at again.
     this.aiming = true;
-    this.compose = point;
+    this.compose = box ? point : null;
     this.entered = false;
     try {
       result = await dispatch([click, ...rest], check);
@@ -737,8 +750,10 @@ class Guard {
     }
     const typed = box && this.entered;
     if (capture.unsent || this.unverified || this.skipped) {
+      if (row && this.unverified) this.rowDud = point;
       this.report("target " + name, false, result, {
         visual: !!point,
+        found: !!item,
         typed,
         chat,
       });
@@ -748,11 +763,13 @@ class Guard {
     if (box && !rest.length) return result;
     const after = await semantic.confirm(this, name, item);
     const text =
-      point && !after.ok
+      box && point && !after.ok
         ? "The text was typed into the box that has the keyboard, but the controls can’t confirm it. Compare it on the new image and do not type it again."
         : after.text;
     this.report("target " + name, after.ok, text, {
       visual: !!point,
+      found: !!item,
+      clicked: true,
       typed,
       chat,
     });

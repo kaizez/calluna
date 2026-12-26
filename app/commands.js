@@ -309,7 +309,7 @@ const actions = [
   "mark_list",
 ];
 // Things Opensky finds itself, by role and name, instead of a guessed point.
-const targets = ["message box", "send", "close popup"];
+const targets = ["message box", "self chat", "send", "close popup"];
 const shapes = ["label", "box", "line"];
 const { effects } = require("./controls/cost");
 const number = { type: "number", minimum: 0, maximum: 1000 };
@@ -317,7 +317,7 @@ const maxSteps = 8;
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch. In WhatsApp use target: "message box" followed by one type step, then target "send" in a later call. Use target "close popup" for a notice or default-browser prompt that is in the way. A target step comes first and uses no coordinates. Only if "message box" was not found by name and you see it on the latest image, give that target x and y at its middle, with the type step. Set chat: "self" on a step when the latest image shows the header of the user\'s own chat, marked (You) or Message yourself. mark_create (shape, text, x, y, w, h), mark_update, mark_delete and mark_list change pinned annotations; never click to do that.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch. In WhatsApp use target: "message box" followed by one type step, then target "send" in a later call. Use target "close popup" for a notice or default-browser prompt that is in the way. A target step comes first and uses no coordinates. If the user\'s own chat is only a row in the chat list and is not open, use target "self chat" alone. Only if "message box" or "self chat" was not found by name and you see it on the latest image, give that target x and y at its middle (the message box with the type step). Set chat: "self" on a step when the latest image shows the header of the user\'s own chat, marked (You) or Message yourself. Set chat: "self_row" when that chat only shows as a row in the list and is not open. mark_create (shape, text, x, y, w, h), mark_update, mark_delete and mark_list change pinned annotations; never click to do that.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -353,9 +353,9 @@ const tool = {
             shape: { type: "string", enum: shapes },
             chat: {
               type: "string",
-              enum: ["self"],
+              enum: ["self", "self_row"],
               description:
-                "Only when the latest image shows that the open WhatsApp chat is the user's own.",
+                "self: the latest image shows that the open WhatsApp chat is the user's own. self_row: the user's own chat shows as a row in the chat list and is not open.",
             },
             dy: {
               type: "integer",
@@ -508,12 +508,14 @@ function validate(steps) {
         index ||
         !targets.includes(s.text) ||
         (steps.length > 1 && !typing) ||
-        // A point is only a stand-in for a message box that text follows.
-        ((x != null || y != null) && !(typing && x != null && y != null))
+        // A point is only a stand-in for a chat row, or for a message box that
+        // text follows.
+        ((x != null || y != null) &&
+          !((typing || s.text === "self chat") && x != null && y != null))
       )
         throw new InvalidPlan(
           "Unsupported action",
-          'Use target alone, with "message box", "send" or "close popup". Only "message box" may be followed by one type step.',
+          'Use target alone, with "message box", "self chat", "send" or "close popup". Only "message box" may be followed by one type step.',
         );
     }
     if (a.startsWith("mark_")) {

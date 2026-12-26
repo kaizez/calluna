@@ -73,5 +73,5 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           (cd release && sha256sum * > SHA256SUMS.txt)
           gh release create "v$version" release/* --target "$GITHUB_SHA" --latest \
-            --title "Opensky $version with a fix for WhatsApp self-chat recovery" \
-            --notes "Opensky $version: an open WhatsApp chat is no longer reported as unopened when the message box can't be found by name. The AI can point at the visible box, text is typed only once Windows shows the box has the keyboard, the request goes on from where it was, and the usual questions still apply. Everything in 0.9.18 is included. Not yet tried with the real WhatsApp app. Windows x64, not code signed."
+            --title "Opensky $version with a fix for selecting the WhatsApp self-chat" \
+            --notes "Opensky $version: an open WhatsApp window is no longer reported as not visible when only the chat is not selected yet. Opensky looks at the window again before repeating that claim, and can open the visible self-chat row, with the usual questions. Everything in 0.9.19 is included. Not yet tried with the real WhatsApp app. Windows x64, not code signed."

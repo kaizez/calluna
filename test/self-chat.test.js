@@ -252,3 +252,172 @@ test("a reply is only corrected when the chat was seen open", () => {
   task.begin("open calculator");
   assert.equal(task.chat, false);
 });
+
+// The reported screen: WhatsApp in front, the self-chat row in the chat list,
+// and the empty pane on the right. No chat is open.
+const stale = "I tried opening WhatsApp, but its window isn’t visible yet.";
+const truth =
+  "WhatsApp is open; I can see the self-chat row but haven’t selected it yet.";
+const emptyPane = [
+  control("s", "textbox", "Text box", 20, 60, 300),
+  control("d", "button", "Send document", 450, 500, 100),
+  control("e", "button", "Add contact", 600, 500, 100),
+  control("f", "button", "Invite a friend", 450, 600, 100),
+  control("g", "button", "Ask Meta AI", 600, 600, 100),
+];
+const row = { x: 180, y: 220 };
+const pick = (extra = {}) => ({
+  action: "target",
+  text: "self chat",
+  effect: "none",
+  ...extra,
+});
+function screenshot() {
+  const task = new Task();
+  task.begin(goal);
+  task.observe({ front: true, visible: true });
+  task.saw([{ action: "wait", chat: "self_row" }]);
+  return task;
+}
+
+test("the empty home pane keeps window, row and chat apart", () => {
+  assert.deepEqual(screenshot().states(), {
+    app_process_found: true,
+    app_window_visible: true,
+    app_window_foreground: true,
+    target_chat_row_visible: true,
+    target_chat_selected: false,
+    composer_visible: false,
+    composer_focused: false,
+    text_entered: false,
+    send_visible: false,
+    sent_verified: false,
+  });
+});
+
+test("a failed chat lookup never says the window is gone", () => {
+  const task = screenshot();
+  task.record("target self chat", false, "not found", { visual: true });
+  task.record("target message box", false);
+  assert.equal(task.states().app_window_visible, true);
+  assert.equal(task.states().app_window_foreground, true);
+  assert.equal(task.states().target_chat_selected, false);
+});
+
+test("a stale “window not visible” reply is replaced by what was seen", () => {
+  const task = screenshot();
+  assert.equal(task.doubtsWindow(stale), true);
+  assert.equal(task.truthful(stale), truth);
+  for (const reply of [
+    "I couldn’t open WhatsApp.",
+    "WhatsApp is not open yet.",
+    "Could you open WhatsApp for me?",
+  ])
+    assert.equal(task.truthful(reply), truth, reply);
+  // Open behind another window is said as such.
+  task.observe({ front: false, visible: true });
+  assert.equal(task.truthful(stale), "WhatsApp is open but not in front.");
+});
+
+test("the newest look decides, and only it can prove the window absent", () => {
+  const task = screenshot();
+  // Proven absent: the reply stands.
+  task.observe({ front: false, visible: false });
+  assert.equal(task.states().app_window_visible, false);
+  assert.equal(task.states().target_chat_row_visible, false);
+  assert.equal(task.truthful(stale), null);
+  // The system can't list windows: unknown, so nothing is claimed.
+  task.observe({ front: false, visible: null });
+  assert.equal(task.states().app_window_visible, null);
+  assert.equal(task.truthful(stale), null);
+  // It shows up after all.
+  task.observe({ front: true, visible: true });
+  assert.match(task.truthful(stale), /^WhatsApp is open; /);
+  // Other replies and other requests are left alone.
+  assert.equal(task.truthful("Which chat should I use?"), null);
+  task.begin("open the settings window");
+  task.observe({ front: true, visible: true });
+  assert.equal(task.truthful("The window isn’t visible yet."), null);
+});
+
+test("the request goes on with the row, not by launching again", () => {
+  const task = screenshot();
+  const more = task.carryOn(stale);
+  assert.match(more, /already open in front, so do not open it again/);
+  assert.match(more, /target "self chat"/);
+  assert.match(more, /x and y at the middle of the row/);
+  assert.doesNotMatch(more, /open WhatsApp if it is not in front/);
+  assert.match(
+    task.refuse([{ action: "open", text: "whatsapp", effect: "none" }]),
+    /already open in front/,
+  );
+  assert.equal(task.refuse([pick(row)]), "");
+  assert.equal(task.goal, goal);
+});
+
+test("the visible row is pointed at, after the usual question", async () => {
+  const chat = app({ controls: () => emptyPane });
+  chat.task.observe({ front: true, visible: true });
+  const { said } = await chat.call([pick(row)]);
+  assert.deepEqual(chat.events, ["ask click", "click"]);
+  // The controls can't show which chat opened, so it isn't claimed.
+  assert.match(said, /can’t show that a chat opened/);
+  assert.equal(chat.task.chat, false);
+  assert.equal(chat.task.rowSeen, true);
+  assert.equal(chat.task.status, "active");
+  // The AI reads the header on the next picture.
+  await chat.call([{ action: "wait", effect: "none", chat: "self" }]);
+  assert.equal(chat.task.states().target_chat_selected, true);
+  assert.equal(chat.task.states().sent_verified, false);
+});
+
+test("a row that the controls name is used before any point", async () => {
+  const named = control("h", "button", "Wei (You)", 20, 200, 300, 60);
+  const chat = app({
+    controls: () => [
+      ...emptyPane,
+      named,
+      ...(chat.events.includes("click") ? [box] : []),
+    ],
+  });
+  const { said } = await chat.call([pick()]);
+  assert.deepEqual(chat.events, ["ask click", "click"]);
+  assert.match(said, /A chat is open now\. Check that its header/);
+  assert.equal(chat.task.rowSeen, true);
+  // Which chat it is still has to be read from the header.
+  assert.equal(chat.task.chat, false);
+  assert.equal(chat.task.states().composer_visible, true);
+});
+
+test("a row point is bounded to the chat list, and the blocker is exact", async () => {
+  const chat = app({ controls: () => emptyPane });
+  chat.task.observe({ front: true, visible: true });
+  // The right pane, and then the search box.
+  for (const point of [
+    { x: 500, y: 520 },
+    { x: 100, y: 70 },
+  ]) {
+    const { unsent } = await chat.call([pick(point)]);
+    assert.equal(unsent, true);
+  }
+  assert.deepEqual(chat.events, []);
+  assert.equal(chat.task.status, "failed");
+  assert.equal(chat.task.blocker, truth);
+  assert.equal(chat.task.states().app_window_visible, true);
+  assert.equal(chat.task.truthful(stale), truth);
+});
+
+test("after the row is opened, Send still asks first and is checked", async () => {
+  let shown = () => emptyPane;
+  const chat = app({ controls: () => shown() });
+  chat.task.observe({ front: true, visible: true });
+  await chat.call([pick(row)]);
+  shown = () => [box, send];
+  await chat.call([{ action: "wait", effect: "none", chat: "self" }]);
+  chat.events.length = 0;
+  shown = () => (chat.events.includes("click") ? [box] : [box, send]);
+  await chat.call([{ action: "target", text: "send", effect: "send" }]);
+  assert.deepEqual(chat.events, ["ask click", "click"]);
+  assert.equal(chat.task.states().sent_verified, true);
+  assert.equal(chat.task.states().send_visible, false);
+});

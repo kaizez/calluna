@@ -2171,6 +2171,7 @@ function resumeTask(paused) {
     return end("note", tr("That command can’t be resumed. Give it again."));
   }
   task.resume();
+  if (aboutWhatsApp()) task.observe(whatsappWindow());
   return run(
     `${carry} that was paused. ${task.summary()} Look at the screen first and never repeat a step that already ran. Next: ${task.next()}`,
   );
@@ -2666,6 +2667,25 @@ const appState = (expected, signal) =>
     delay,
     signal,
   });
+// What the system says about WhatsApp's window right now. It only reads. Only
+// Windows can list windows that aren't in front.
+const isWhatsApp = (id) => /whatsapp/i.test(id ?? "");
+const whatsappWindow = () => ({
+  front: isWhatsApp(frontApp()?.id),
+  visible: process.platform === "win32" ? visibleApps().some(isWhatsApp) : null,
+});
+// Looks a few times, then tells the task the newest answer.
+async function lookForWhatsApp(signal) {
+  const state = await observeApp({
+    inFront: () => whatsappWindow().front,
+    visible: () => whatsappWindow().visible,
+    delay,
+    signal,
+  });
+  task.observe(whatsappWindow());
+  return state;
+}
+const aboutWhatsApp = () => /whats\s?app/i.test(task.goal);
 // Whether opening this app brings back a window that's in front already. On
 // Windows, most apps open another one, and text has to wait for that.
 function alreadyThere(name) {
@@ -2747,6 +2767,7 @@ async function act(steps, localOnly = false, checkCapture) {
   const current = lesson;
   if (!current || current.editor) {
     if (localOnly) return runBatch(steps, localOnly, undefined, checkCapture);
+    if (aboutWhatsApp()) task.observe(whatsappWindow());
     const refused = task.refuse(steps);
     if (refused) {
       // Nothing ran, so the same call again is no repeat.
@@ -3267,6 +3288,12 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         hand.atApp = atApp;
       }
       await delay(220);
+      // A Store app names no program, so look for its window by name.
+      let seen;
+      if (s.text === "whatsapp" && process.platform === "win32" && !expected) {
+        seen = await lookForWhatsApp(signal);
+        checkCapture?.();
+      }
       if (
         split &&
         workScreen.automatic &&
@@ -3276,7 +3303,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         continue;
       }
       // It can take a moment to come forward. This only looks.
-      const state = atApp && (await appState(expected, signal));
+      const state = atApp ? await appState(expected, signal) : seen;
       await verify();
       if (state)
         result = [result, appEvidence(appLabel(s.text), state)]
@@ -3615,7 +3642,7 @@ function connect() {
       config.preferences,
       memory?.context(),
       "Click inside a text box itself, not a link or button beside it, before typing. After opening an app, don’t move, resize, maximize or snap its window unless the user asks. When the user asks to keep or pin an annotation, draw it with label or box if it isn’t drawn yet. Opensky keeps it; don’t click or press anything for that.",
-      "You do the reasoning. Opensky is your hands and memory: it finds named targets, keeps pinned annotations and task state, and checks results. To change or remove an annotation use mark_update or mark_delete, never a click. In WhatsApp use the message box and send targets, and check that the chat is the right one before sending. A message box that is not found by name says nothing about which chat is open. Never ask the user to open a chat whose header is showing. Report what a result says; if something was not confirmed or is blocked, say exactly that.",
+      "You do the reasoning. Opensky is your hands and memory: it finds named targets, keeps pinned annotations and task state, and checks results. To change or remove an annotation use mark_update or mark_delete, never a click. In WhatsApp use the message box and send targets, and check that the chat is the right one before sending. If your own chat shows only as a row in the chat list, open it with the self chat target. A chat that isn’t open yet doesn’t mean that WhatsApp isn’t open or visible. A message box that is not found by name says nothing about which chat is open. Never ask the user to open a chat whose header is showing. Report what a result says; if something was not confirmed or is blocked, say exactly that.",
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
     ]
@@ -3693,8 +3720,11 @@ function connect() {
     },
     point: (text) => inPlace(() => guard.point(text, config.language)),
     heard: heardWords,
-    carryOn: (reply) =>
-      lesson || windowOnly.active || reviewing() ? "" : task.carryOn(reply),
+    carryOn: (reply) => {
+      if (lesson || windowOnly.active || reviewing()) return "";
+      if (aboutWhatsApp()) task.observe(whatsappWindow());
+      return task.carryOn(reply);
+    },
     partial: (text) => ui("partial", text),
     numbers: (text) => {
       const command = numberCommand(text, numbers.active, config.language);
@@ -3747,10 +3777,14 @@ function connect() {
           sayAloud(said ?? tr(message));
       };
       // A workflow stopped at the step it couldn't confirm. That stays so.
-      if (!guard.uncertain || lesson || ranHere(request)) return end();
+      const late = guard.uncertain && !lesson && !ranHere(request);
+      // A reply that says the window can't be seen is checked against it first.
+      const doubt = task.doubtsWindow(message);
+      if (!late && !doubt) return end();
       const token = epoch;
-      return lookLate(token)
-        .catch(() => {})
+      const { signal } = guard;
+      return (late ? lookLate(token).catch(() => {}) : Promise.resolve())
+        .then(() => doubt && lookForWhatsApp(signal).catch(() => {}))
         .then(() => token === epoch && end());
     },
     // A door or a cough isn't a request that went wrong.

@@ -23,10 +23,15 @@ A `target` step names a control, and Opensky looks for it in the window in front
 | Target | What Opensky looks for | What counts as done |
 | --- | --- | --- |
 | `message box` | The one text box at the bottom of the WhatsApp window, not the search box | A Send button is showing after the text was typed |
+| `self chat` | The one control in the chat list marked (You) or Message yourself | A box to write in appears. The header still has to say whose chat it is |
 | `send` | The one button named Send, never a link | The Send button is gone and the box is still there |
 | `close popup` | Not now, No thanks, Maybe later, Skip or Dismiss. Otherwise OK or Close, never a window’s own Close | That button is gone |
 
 **When the message box isn’t named.** WhatsApp can show a box that its controls don’t list. Opensky then says only that the box was not found, never that the chat is closed. The AI may point at the box on its newest picture by adding `x` and `y` to the `message box` target. That point is used only if WhatsApp is in front, the point is in the bottom of its window and no named control is there. It is clicked with the usual question, and text follows only if Windows reports that a box of that size at that point now has the keyboard. If the controls can’t confirm the text afterwards, the AI compares it on the picture and doesn’t type it again. A spot that failed isn’t clicked again. After two failed points, or five lookups without one, nothing more is sent and you are told what is blocked.
+
+**When the chat is only a row in the list.** The AI uses `self chat`. WhatsApp often doesn’t list its rows as controls, so the AI may give `x` and `y` of the row it sees. That point is used only if WhatsApp is in front, it is in the chat list on the left and no named control is there. It is clicked with the usual question. A spot that did nothing isn’t clicked again. After two failed points, or five tries, you are told that WhatsApp is open but the chat isn’t selected. The AI can also search for the name with the keyboard before that.
+
+**The window and the chat are kept apart.** A chat or box that can’t be found never means that WhatsApp isn’t visible. If a reply says that it can’t be seen or opened, Opensky looks at the windows again, for about three seconds at most, and replaces the reply if the window is there (English replies only). It can only list windows behind others on Windows.
 
 The click goes the usual way: the same questions, the same checks, sent once. Sending is always marked as sending, so it asks unless you chose **Never**. `close popup` won’t touch a window that offers Cancel, Yes, Delete, Allow and the like, and never answers a default-browser prompt with OK or Close. It does not press **Try again**, which could repeat whatever failed.
 
