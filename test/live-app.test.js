@@ -481,7 +481,12 @@ async function loadApp(t, { live, script }) {
     systemPreferences: { isTrustedAccessibilityClient: () => true },
   });
   stub("../app/updates", { Updates: class {} });
-  const driver = { typing: () => false, cursorPixels: () => ({ x: 0, y: 0 }) };
+  const driver = {
+    typing: () => false,
+    cursorPixels: () => ({ x: 0, y: 0 }),
+    // Windows asks which window is in front before it takes a picture.
+    active: () => "notes:42",
+  };
   driver.monitorPixels = (rect) => rect;
   stub("../app/native", driver);
   stub("../app/linux", { linux: () => driver });
