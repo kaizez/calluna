@@ -79,6 +79,10 @@ On Windows, the bar uses the current monitor track, playback count and sample ti
 
 While an annotation is pinned, its text, shape and position can be sent to your AI with the next picture or result, so it can change it. With each result, your AI also gets the words of the current request, the number of steps and whether the last one could be checked. Both stay in memory and aren’t saved. Named targets read control names and places on your computer. Those names aren’t sent, whatever **Share button names** says. See [the details](docs/reliability.md).
 
+### Decision models
+
+Version 0.9.21 has the code for a [live loop](docs/live-loop.md) with a decision model, but the app doesn’t start it, so nothing new is sent. In code that does start it, the only destination is the address in `OPENSKY_DECISION_URL`. It receives the words of the request and the one before it, including unfinished ones, the name of the app in front, control names and places, values the host reports, recent steps and results, and watches. It gets no picture, audio, text box contents or key. HTTPS is needed outside this computer and private networks, and redirects are refused. That state is kept in memory only.
+
 ### Browser commands
 
 [Browser commands](docs/browser.md) open one HTTPS origin in a separate, sandboxed Chromium window. The command goes directly from the bar to Opensky. Opening a site contacts it, including the address path and query. Sites can see and act on text immediately. Keep sensitive information out of addresses, commands and pages. Stop any screen sharing before typing confidential information. A visible page can appear in later screenshots.

@@ -73,5 +73,5 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           (cd release && sha256sum * > SHA256SUMS.txt)
           gh release create "v$version" release/* --target "$GITHUB_SHA" --latest \
-            --title "Opensky $version with a fix for selecting the WhatsApp self-chat" \
-            --notes "Opensky $version: an open WhatsApp window is no longer reported as not visible when only the chat is not selected yet. Opensky looks at the window again before repeating that claim, and can open the visible self-chat row, with the usual questions. Everything in 0.9.19 is included. Not yet tried with the real WhatsApp app. Windows x64, not code signed."
+            --title "Opensky $version with groundwork for a live decision loop" \
+            --notes "Opensky $version: adds tested groundwork for a live loop driven by a pluggable decision model. The app does not switch it on yet, so it behaves as 0.9.20 does. Not tried with a real decision model or on a Windows desktop. Windows x64, not code signed."

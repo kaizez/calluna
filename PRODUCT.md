@@ -14,7 +14,7 @@ This guide describes **Opensky 0.9.14**.
 - [What happens when you ask for something](#what-happens-when-you-ask-for-something)
 - Getting started: [Setup](#setup) · [Your AI](#your-ai) · [Permissions](#permissions)
 - Every day: [The bar](#the-bar) · [Voice](#voice) · [Built-in commands](#built-in-commands) · [Seeing the screen](#seeing-the-screen) · [Clicking and typing](#clicking-and-typing) · [Asking first](#asking-first) · [Stopping and taking over](#stopping-and-taking-over)
-- More ways to use it: [Pointing things out](#pointing-things-out) · [Numbers](#numbers) · [Workflows](#workflows) · [Screenshots and recordings](#screenshots-and-recordings) · [Command line](#command-line)
+- More ways to use it: [The live loop](#the-live-loop-not-switched-on) · [Pointing things out](#pointing-things-out) · [Numbers](#numbers) · [Workflows](#workflows) · [Screenshots and recordings](#screenshots-and-recordings) · [Command line](#command-line)
 - Around it: [Settings](#settings) · [Menus, shortcut and login](#menus-shortcut-and-login) · [When something is off](#when-something-is-off) · [Updates](#updates) · [Languages](#languages)
 - Behind it: [Privacy and data](#privacy-and-data) · [Windows, Mac and Linux](#windows-mac-and-linux) · [How the app is put together](#how-the-app-is-put-together) · [Testing and releasing](#testing-and-releasing)
 - [What isn’t done yet](#what-isnt-done-yet) · [Your first day](#your-first-day) · [Words we use](#words-we-use) · [Keeping this guide true](#keeping-this-guide-true)
@@ -764,6 +764,22 @@ On Linux, people can choose how much mouse movement counts, under **Settings →
 
 **Code and tests.** `stop`, `cancel` and `finish` in [main.js](app/main.js), and [input-guard.js](app/input-guard.js) to notice that you’ve taken over. Tests: [input guard](test/input-guard.test.js), [Windows handover](test/windows-handover.test.js), [window lifecycle](test/window-lifecycle.test.js), and the [smoke test](scripts/smoke.js) in a real window.
 
+## The live loop (not switched on)
+
+Groundwork for acting while you're still talking: watch the screen, decide, do one step and check it. A small decision model ranks the steps and Opensky checks each one. **The app doesn't start it yet**, so nothing above has changed. [How it works and how to plug in a model](docs/live-loop.md).
+
+### Rules
+
+| Rule | What must stay true |
+| --- | --- |
+| **LIVE-1** | A decision model never sends input. Its steps are checked like any AI’s call and go through the same questions and checks. |
+| **LIVE-2** | No words are matched to commands. What to do is the model’s proposal, as structured data. |
+| **LIVE-3** | While words are unfinished, nothing is clicked or typed and no key is pressed. |
+| **LIVE-4** | A click, typing or a key press is never retried. After a failure in carrying out a step, a person has to resume. |
+| **LIVE-5** | No picture, audio or text box contents are kept or sent to a decision model. No model is used unless an address was set. |
+
+**Code and tests.** [live-state.js](app/live-state.js), [live-agent.js](app/live-agent.js) and [decision-model.js](app/decision-model.js). Tests: [live agent](test/live-agent.test.js), [decision model](test/decision-model.test.js).
+
 ## Pointing things out
 
 Sometimes you want to be shown, not helped. Ask “Where do I turn on captions?” or say “Point to the Search button”, and Opensky marks it on your screen. You do the clicking.
@@ -1223,6 +1239,7 @@ flowchart LR
 | ChatGPT | [codex.js](app/codex.js) |
 | API keys and your own server | [chat-completions.js](app/chat-completions.js) and [chat-stream.js](app/chat-stream.js) are shared. Then [openai.js](app/openai.js), also for Google without live, [openrouter.js](app/openrouter.js), [vercel.js](app/vercel.js), also for your own server, [deepseek.js](app/deepseek.js), [trustedrouter.js](app/trustedrouter.js) |
 | Live conversations | [gemini.js](app/gemini.js), [gemini-wire.js](app/gemini-wire.js), [realtime.js](app/realtime.js), [minicpm.js](app/minicpm.js) |
+| The live loop, not switched on | [live-state.js](app/live-state.js), [live-agent.js](app/live-agent.js), [decision-model.js](app/decision-model.js) |
 | Private AI, Ollama and Studio | [local-vision.js](app/local-vision.js) |
 | Windows | [bar.js](app/bar.js), [settings.js](app/settings.js), [setup-window.js](app/setup-window.js), [setup.js](app/setup.js), [coach.js](app/coach.js), [helper.js](app/helper.js), [menu.js](app/menu.js), [overlay.js](app/overlay.js), [label.js](app/label.js) |
 | The bridge between windows and main | [preload.js](app/preload.js), [setup-preload.js](app/setup-preload.js), [menu-preload.js](app/menu-preload.js), [review-preload.js](app/controls/review-preload.js) |
