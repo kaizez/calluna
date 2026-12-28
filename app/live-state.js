@@ -34,6 +34,7 @@ function element(value) {
   };
   for (const key of ["x", "y", "w", "h"])
     if (Number.isFinite(value[key])) kept[key] = value[key];
+  if (typeof value.checked === "boolean") kept.checked = value.checked;
   return kept;
 }
 

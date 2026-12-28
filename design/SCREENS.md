@@ -2,7 +2,7 @@
 
 # Every screen
 
-109 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
+112 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
 
 - [Setup](#setup) (8)
 - [Choose your AI](#choose-your-ai) (16)
@@ -11,7 +11,7 @@
 - [The bar](#the-bar) (11)
 - [Asking first](#asking-first) (8)
 - [On screen marks](#on-screen-marks) (4)
-- [Settings](#settings) (21)
+- [Settings](#settings) (24)
 - [Menus](#menus) (6)
 - [When something is off](#when-something-is-off) (14)
 - [Updates](#updates) (5)
@@ -434,6 +434,24 @@
 `settings-ask-never` · The risk is stated in plain words.
 
 <img src="screens/settings-ask-never.jpg" width="500" alt="Ask before: never" />
+
+### Live agent without a model
+
+`settings-live-off` · It says that no model is set up, and Opensky works as usual.
+
+<img src="screens/settings-live-off.jpg" width="500" alt="Live agent without a model" />
+
+### Live agent
+
+`settings-live` · Who receives the words, what it’s doing and how to stop it.
+
+<img src="screens/settings-live.jpg" width="500" alt="Live agent" />
+
+### Live model
+
+`settings-live-model` · An address, a name and a key if it needs one. Nothing is chosen for you.
+
+<img src="screens/settings-live-model.jpg" width="500" alt="Live model" />
 
 ### Access
 

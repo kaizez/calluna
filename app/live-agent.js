@@ -1,7 +1,7 @@
 // The live loop: observe, decide, act, observe. It takes words while they are
 // still being said and changes to the screen as they come. It never sends input
 // itself. Steps go to `execute`, which must be Opensky's usual pipeline, with
-// its checks, questions and Stop. The app doesn't start this loop yet.
+// its checks, questions and Stop. live-controller.js runs it in the app.
 const { LiveState } = require("./live-state");
 const {
   actions: allActions,
@@ -51,6 +51,9 @@ class LiveAgent {
     maxAgeMs = 2000,
     verifyMs = 5000,
     decideMs = 5000,
+    maxDecisions = 200,
+    notes,
+    needsSight = false,
     onEvent = () => {},
   }) {
     if (typeof model?.decide !== "function")
@@ -68,6 +71,9 @@ class LiveAgent {
       maxAgeMs,
       verifyMs,
       decideMs,
+      maxDecisions,
+      notes,
+      needsSight,
       onEvent,
     });
     this.state = new LiveState(clock);
@@ -86,6 +92,7 @@ class LiveAgent {
     this.ran = [];
     this.refused = [];
     this.early = [];
+    this.decisions = 0;
     this.state.retries = { budget: this.retryBudget, used: 0 };
     this.state.lastResult = null;
     this.state.confidence = null;
@@ -185,6 +192,7 @@ class LiveAgent {
     if (this.state.test(pending.expected, pending.since) === true) {
       this.state.pending = null;
       this.state.retries.used = 0;
+      this.decisions = 0;
       this.state.lastResult = {
         action: pending.step.action,
         outcome: "verified",
@@ -227,6 +235,12 @@ class LiveAgent {
     this.report("resumed");
     Promise.resolve(this.refresh?.()).catch(() => {});
     this.wake();
+  }
+  // Lifts a pause without taking up what was paused.
+  unpause() {
+    if (this.state.ended || !this.state.paused) return;
+    this.state.paused = "";
+    this.state.expire();
   }
   // Drops the request. The loop can take another one.
   cancel() {
@@ -288,16 +302,35 @@ class LiveAgent {
   async cycle() {
     if (!this.ready()) return;
     const { state, epoch } = this;
+    // A model that hasn't been shown anything yet would only guess, and its
+    // answer would be out of date by the first look. So look first.
+    const seen = (source) => state.fresh(source, this.maxAgeMs);
+    if (this.needsSight && !["app", "uia", "frame"].some(seen)) {
+      this.stalled = true;
+      await this.refresh?.();
+      return;
+    }
     const { signal } = this.controller;
-    const before = { ...state.mark(), intent: state.intent };
+    const before = {
+      ...state.mark(),
+      intent: state.intent,
+      goal: state.goal,
+      utterance: this.utterance,
+    };
+    if (++this.decisions > this.maxDecisions) {
+      state.status = "blocked";
+      return this.report("blocked", "Too many decisions for one request.");
+    }
     const limit = AbortSignal.any([signal, AbortSignal.timeout(this.decideMs)]);
     let ranked;
     try {
+      const input = decisionRequest(state.snapshot(), this.actions);
+      // Facts the person saved themselves. The host says what they are.
+      const notes = this.notes?.();
+      if (notes) input.state.notes = String(notes).slice(0, 6000);
       const reply = await unless(
         limit,
-        this.model.decide(decisionRequest(state.snapshot(), this.actions), {
-          signal: limit,
-        }),
+        this.model.decide(input, { signal: limit }),
       );
       if (epoch !== this.epoch) return;
       ranked = proposals(reply, this.actions);
@@ -306,13 +339,24 @@ class LiveAgent {
       // The next observation asks again, within the budget.
       return this.failed("rejected", error?.message);
     }
+    const [best] = ranked;
+    // Words that only went on since the model was asked don't spoil a step
+    // that is easy to undo. Anything else is decided again.
+    const extended =
+      !state.speech.final &&
+      this.utterance === before.utterance &&
+      state.goal.startsWith(before.goal) &&
+      provisional.includes(best.step?.action) &&
+      best.step.effect === "none";
     // Something else is wanted, or there, than what the model was told.
-    if (state.intent !== before.intent || state.scene !== before.scene) {
+    if (
+      (state.intent !== before.intent && !extended) ||
+      state.scene !== before.scene
+    ) {
       this.report("stale_decision");
       this.dirty = true;
       return;
     }
-    const [best] = ranked;
     state.confidence = best.confidence;
     if (best.status !== "act") return this.answer(best);
     const why = this.refusal(best, before);
@@ -330,8 +374,8 @@ class LiveAgent {
   answer({ status, reason, watch }) {
     const { state } = this;
     if (watch) state.watch(watch);
-    // Words may still be coming, so nothing is finished yet.
-    if (status === "done" && !state.speech.final) return;
+    // Words may still be coming, so nothing is finished or asked yet.
+    if (status !== "wait" && !state.speech.final) return;
     // A question or a block is for the person. Their words start the next turn.
     state.status = status === "wait" ? "waiting" : status;
     this.report(state.status, reason);
@@ -415,6 +459,9 @@ class LiveAgent {
     if (!expected && !consequential(step)) {
       state.pending = null;
       state.lastResult = { action: step.action, outcome: "sent" };
+      // Look, and decide what comes next.
+      await this.refresh?.();
+      if (epoch === this.epoch) this.dirty = true;
       return;
     }
     state.pending.deadline = this.clock() + this.verifyMs;

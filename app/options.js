@@ -12,6 +12,7 @@ const options = {
   kokoroVoice: (value) => voices.includes(value) && /^[ab]/.test(value),
   speakVoice: (value) => typeof value === "string" && value.length <= 120,
   voice: flag,
+  liveAgent: flag,
   autoListen: flag,
   localVoice: flag,
   slow: flag,

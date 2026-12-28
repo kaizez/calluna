@@ -73,5 +73,5 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           (cd release && sha256sum * > SHA256SUMS.txt)
           gh release create "v$version" release/* --target "$GITHUB_SHA" --latest \
-            --title "Opensky $version with groundwork for a live decision loop" \
-            --notes "Opensky $version: adds tested groundwork for a live loop driven by a pluggable decision model. The app does not switch it on yet, so it behaves as 0.9.20 does. Not tried with a real decision model or on a Windows desktop. Windows x64, not code signed."
+            --title "Opensky $version with a live agent you can turn on" \
+            --notes "Opensky $version: adds a live agent under Settings, off until you turn it on. It acts while you are still talking on easy-to-undo steps, and asks before typing and anything consequential. It needs a decision model of your own (OpenAI-compatible or Opensky's contract); none is bundled. Without one, Opensky works as before. Tested with scripted models on Linux, not with a real model or on a real Windows desktop. Windows x64, not code signed."

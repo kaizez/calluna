@@ -182,6 +182,12 @@ const { paste } = require("./paste");
 const { createShare, WorkScreen } = require("./share");
 const { Login, LOGIN_FLAG } = require("./login");
 const { trustSystem } = require("./certificates");
+const { LiveController } = require("./live-controller");
+const { createObserver } = require("./live-observe");
+const { Ears } = require("./live-ears");
+const liveConfig = require("./live-config");
+const liveDesktop = require("./live-desktop");
+const { controlMap } = require("./controls/map");
 const { followSystemProxy, followProxy } = require("./proxy");
 const {
   pointerMode,
@@ -816,13 +822,300 @@ const guard = new Guard({
   clicks: () => driver.clicks?.(),
   strokes: () => driver.strokes?.(),
   inFront: frontNow,
-  reviewMode,
+  // The live model never inherits “Never ask”, as for any new AI.
+  reviewMode: () =>
+    liveRun && reviewMode() === "never" ? "matters" : reviewMode(),
   patchMatches,
   leftText,
   movement,
+  careful: (step, item) => !!liveRun && liveDesktop.careful(step, item),
 });
 function reviewMode() {
   return reviewLevel(config);
+}
+// The live agent: a decision model that acts while somebody is still talking.
+// It owns a request only when it's on and a model is set up. Then the
+// conversation AI is never asked about it, and every step goes through the
+// same checks and questions as that AI's would.
+const decisionEnv = liveConfig.takeDecisionEnvironment(process.env);
+const decision = () =>
+  liveConfig.decisionSettings(config, safeStorage, decisionEnv);
+const liveModel = () => liveConfig.createModel(decision());
+const liveOwns = () =>
+  !waylandOnly &&
+  config.liveAgent === true &&
+  !windowOnly.active &&
+  !lesson &&
+  !!liveModel();
+// Set while a step from the live model goes out.
+let liveRun = null,
+  liveStepping = false;
+let utterances = 0;
+const nextUtterance = () => ++utterances;
+const observer = createObserver({
+  front: () => frontApp(),
+  // A look now would cancel the one that a step is about to use.
+  busy: () => liveStepping || executing !== undefined || reviewing(),
+  controls: async () => {
+    const bounds = guard.bounds();
+    if (!bounds) return null;
+    await guard.access.warm?.(guard.signal);
+    // The quicker read, of the first controls only. A look has to be recent.
+    const found = await guard.access.run("snapshot", {});
+    if (!found) return null;
+    const items = controlMap(found, bounds);
+    return {
+      items: [...items, ...(items.boxes ?? [])],
+      complete:
+        !found.truncated &&
+        items.length + (items.boxes?.length ?? 0) === found.controls.length,
+    };
+  },
+  focus: () => guard.focused(),
+  frame: () => media("frame"),
+  thumbnail: (frame, size) => {
+    const image = nativeImage.createFromDataURL(frame);
+    return {
+      bitmap: image.resize(size).toBitmap(),
+      ...image.getSize(),
+    };
+  },
+  // Opensky's own bar moves while it listens. That isn't news.
+  masked: () => {
+    if (!bar || bar.isDestroyed() || !bar.isVisible()) return [];
+    const area = coverage(bar.getBounds(), shared());
+    return area ? [{ x: area[0], y: area[1], w: area[2], h: area[3] }] : [];
+  },
+});
+const liveMode = new LiveController({
+  model: () => (liveOwns() ? liveModel() : null),
+  execute: liveStep,
+  observe: (options) => observer.observe(options),
+  notes: () => memory?.context(),
+  on: {
+    goal(words, { final, fresh }) {
+      if (fresh) {
+        pins.begin(words);
+        task.begin(words);
+        // What an earlier request couldn't confirm doesn't stop this one.
+        if (executing === undefined && !reviewing())
+          guard.reset(numbers.active, { keepWarm: true });
+      } else {
+        pins.hear(words);
+        task.hear(words);
+      }
+      if (!final) return;
+      request = { text: words };
+      busy = true;
+      ui("busy", true);
+      watchEscape();
+    },
+    thinking() {
+      if (liveMode.agent?.state.speech.final) status(tr("Thinking"));
+    },
+    waiting(note) {
+      status(
+        note ? tr("Watching: {note}", { note }) : tr("Watching the screen"),
+      );
+    },
+    finished(type, detail) {
+      const failed = liveMode.error
+        ? tr("The live model didn’t answer.") + " " + liveMode.error
+        : "";
+      const done = type === "done";
+      const message = done
+        ? tr("Done")
+        : failed || (detail ? tr(detail) : tr("Stopped"));
+      // An answer to a question goes on with the same request.
+      task.finish(done || type === "ask", message);
+      finish(message, done ? "done" : "reply");
+      if (!done && !failed && config.speakReplies !== false) sayAloud(message);
+    },
+    // Stop, a takeover, a “no” or a moved target. Only a person carries on.
+    interrupted(reason) {
+      if (task.declined) {
+        liveMode.cancel();
+        return finish(tr("Not done. Nothing else was sent."), "note");
+      }
+      onHold = { task: true, live: true, listening: voice, request };
+      // Whoever called the step off has already said why.
+      if (reason !== "Cancelled") finish(tr(reason), "paused");
+      ui("held", true);
+    },
+    changed: () => liveChanged(),
+  },
+});
+let shownLive = "",
+  liveNotice;
+function liveChanged() {
+  if (liveNotice) return;
+  liveNotice = setTimeout(() => {
+    liveNotice = undefined;
+    const now = JSON.stringify(liveMode.view());
+    if (now === shownLive) return;
+    shownLive = now;
+    refreshSettings();
+  }, 200);
+}
+function liveSettings() {
+  const saved = decision();
+  return {
+    on: config.liveAgent === true,
+    ready: !!liveModel(),
+    url: saved?.url ?? "",
+    format: saved?.format ?? "openai",
+    model: saved?.model ?? "",
+    hasKey: !!saved?.key,
+    fromEnvironment: saved?.source === "environment",
+    ...liveMode.view(),
+  };
+}
+// One step from the live model, bound to a fresh picture and sent the way any
+// AI's call is: target checks, questions, takeover, Stop and result checks.
+async function liveStep(steps, { signal }) {
+  if (executing !== undefined || reviewing() || lesson)
+    throw Error("Paused · Another action is pending.");
+  const [step] = steps;
+  await liveMode.looking;
+  // What the model saw when it chose.
+  const seen = observer.latest();
+  const token = epoch;
+  let over = false;
+  const abort = () => !over && token === epoch && cancel();
+  signal.addEventListener("abort", abort, { once: true });
+  const current = () => {
+    if (token !== epoch || signal.aborted) throw Error("Cancelled");
+  };
+  liveStepping = true;
+  try {
+    watchEscape();
+    driver.beginInput?.();
+    const enterHeld = driver.enterHeld?.();
+    const keys = enterHeld ? driver.heldKeys?.() : [];
+    const { window, forced } = (await release()) ?? {};
+    current();
+    if (enterHeld || (window && forced))
+      await waitKeys(driver.waitForEnterRelease, {
+        signal: guard.signal,
+        window,
+        releasing: forced && window ? barFocusVersion : undefined,
+        keys,
+      });
+    current();
+    await followScreen({ pointer: atPointer(steps) });
+    countInput();
+    if (visibility.park()) await delay(55);
+    await rested();
+    current();
+    arm();
+    const hands = guard.hands();
+    const frame = await media("frame");
+    current();
+    if (
+      step.x != null &&
+      seen &&
+      !patchMatches(seen.frame, frame, { ...step, action: "click" })
+    )
+      return { sent: false };
+    guard.saw(frame, hands);
+    await guard.observe(frame, false);
+    current();
+    const bound = bindScreen(frame, {
+      display: shared(),
+      guard,
+      act,
+      shared,
+      reviewing,
+      reviewCount,
+      media,
+      patchMatches,
+    });
+    liveRun = { gated: liveDesktop.gated(step) };
+    const result = await bound(steps);
+    return {
+      sent: !bound.unsent(),
+      result: typeof result === "string" ? result : "",
+    };
+  } finally {
+    liveRun = null;
+    liveStepping = false;
+    over = true;
+    signal.removeEventListener("abort", abort);
+    if (token === epoch) {
+      disarm();
+      restPointer();
+      visibility.restore();
+      if (voice && !liveMode.agent?.state.speech.final) ui("listening");
+    }
+  }
+}
+// Words for the live agent, from this computer's speech to text or from the
+// ears of a Gemini Live conversation.
+function liveHeard(words, { final, utterance }) {
+  const text = words.trim();
+  if (!text || !liveOwns()) return;
+  if (spokenStop(text)) {
+    if (!final) return liveMode.cancel();
+    pins.clear();
+    stop();
+    return end("note", tr("Stopped"));
+  }
+  if (!final) return void liveMode.hear(text, { final, utterance });
+  // Built-in commands, numbers and workflows stay on this computer (RUN-1),
+  // unless a step already ran on the unfinished words.
+  if (!liveMode.ranEarly(utterance)) {
+    const annotation = annotationIntent(text);
+    const number = numberCommand(text, numbers.active, config.language);
+    if (annotation) {
+      liveMode.cancel();
+      return typedAnnotation(annotation);
+    }
+    if (
+      kaori.parse(text) ||
+      learningCommand(text) ||
+      desktopCommand(text) ||
+      browserCommand(text)
+    ) {
+      liveMode.cancel();
+      return end("note", tr("Type that command in the bar."));
+    }
+    if (
+      number !== undefined ||
+      isWorkflow(text) ||
+      shortcuts.match(text, config.language)
+    ) {
+      liveMode.cancel();
+      rememberRequest(text);
+      return run(text, request.number);
+    }
+  }
+  liveMode.hear(text, { final, utterance });
+}
+const geminiEars = () =>
+  configured() && ["gemini", "routerlive"].includes(provider());
+function createEars() {
+  const language = languageCode(config.language);
+  return new Ears({
+    recognize: (audio, signal) =>
+      transcribe(audio, fetch, signal, language, tr),
+    ready: (signal) => ready("whisper", fetch, signal),
+    heard: liveHeard,
+    partial: (text) => ui("partial", text),
+    missed: () => {
+      // Words that never came to an end can't be carried out.
+      if (liveMode.agent?.state.speech.final === false) liveMode.cancel();
+      if (!liveMode.working()) finish("", "missed");
+    },
+    working: () => executing !== undefined,
+    next: () => {
+      // A new sentence begins. The bar gives the keyboard back.
+      handBack();
+      ui("listening");
+      return nextUtterance();
+    },
+    error: stop,
+    cancel,
+  });
 }
 // The answer to a question is always recognized on this computer. Without a
 // speech server here, people click or use the keys. It never goes to an AI.
@@ -1034,9 +1327,11 @@ function change(name, value) {
       "voice",
       "shareControls",
       "oneWindow",
+      "liveAgent",
     ].includes(name)
   )
     stop();
+  if (name === "liveAgent") liveMode.end();
   refreshSettings();
   return settings();
 }
@@ -1083,6 +1378,7 @@ function settings() {
     show: config.show || "both",
     screens: manyScreens && !windowOnly.active ? workScreen.options() : [],
     speech: speechSettings(),
+    live: liveSettings(),
     oneWindow: windowOnly.active,
     windowSupported,
     startAtLogin: loginStatus.enabled,
@@ -2075,6 +2371,10 @@ function stop(message = "") {
   onHold = resuming = undefined;
   speaker.cancel();
   cancel({ keepWarm: false });
+  // After cancel, so that a step under way isn't called off twice.
+  liveMode.setListening(false);
+  liveMode.cancel();
+  observer.reset();
   sharing.end();
   pictures = [];
   left = { pictures };
@@ -2105,10 +2405,18 @@ function pause() {
   // Setup's voice trial and a workflow lesson have nothing to keep.
   if (setup?.trial || lesson) return stop();
   const working = busy || executing !== undefined || reviewing();
-  const goal = working && (task.goal || request?.text);
+  liveMode.setListening(false);
+  // Before anything is cancelled, so that the request is kept.
+  const kept = liveMode.pause();
+  const goal = (working || kept) && (task.goal || request?.text);
   // The bar offers Pause while it listens or gets ready to, also before this
   // process counts it. It always halts, and without a request Resume listens.
-  onHold = { task: !!goal, listening: voice || !goal, request };
+  onHold = {
+    task: !!goal,
+    live: kept,
+    listening: voice || !goal,
+    request,
+  };
   if (executing !== undefined)
     task.done.push("paused during a step: check its result before anything");
   clearTimeout(idleTimer);
@@ -2148,6 +2456,14 @@ function resume() {
   if (!was) return;
   dropHold();
   presence?.setToolTip("Opensky");
+  if (was.live) {
+    liveMode.resume();
+    if (was.listening) return ui("listen");
+    busy = true;
+    ui("busy", true);
+    watchEscape();
+    return status(tr("Looking at your screen"));
+  }
   const goOn = was.task ? () => resumeTask(was.request) : undefined;
   if (!was.listening) return goOn?.();
   // The microphone comes back first, so that it doesn't get in the way.
@@ -2180,6 +2496,7 @@ function resumeTask(paused) {
 function endSession() {
   pins.clear();
   stop();
+  liveMode.end();
   request = undefined;
   task.begin("");
   ui("ended");
@@ -3144,7 +3461,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const before = localOnly
       ? {}
       : await guard.before(s, check, {
-          requireReview: !!resolveStep,
+          requireReview: !!resolveStep || !!liveRun?.gated,
           background,
           // What a model wants to do right after this, apart from waiting.
           next: resolveStep
@@ -3540,6 +3857,11 @@ function connect() {
       ),
     );
   clearTimeout(idleTimer);
+  // With the live agent on, only a client that just hears may be used.
+  if (live && !!(live.ears || live instanceof Ears) !== liveOwns()) {
+    live.close();
+    live = null;
+  }
   if (live) return live;
   const mode = provider();
   const key = apiKey();
@@ -3616,6 +3938,15 @@ function connect() {
     }, 600);
   }
   return (live = new Client(key, {
+    // With the live agent on, a Gemini Live conversation only hears.
+    ears:
+      liveOwns() && geminiEars()
+        ? {
+            next: nextUtterance,
+            heard: liveHeard,
+            partial: (text) => ui("partial", text),
+          }
+        : undefined,
     prepare,
     tr: trace,
     provider: mode,
@@ -3925,6 +4256,24 @@ ipcMain.on("end", (event) => {
 ipcMain.on("hush", (event) => {
   if (fromBar(event)) stopSpeaking();
 });
+handle("liveModel", (input) => {
+  write(liveConfig.saveDecision(config, input, safeStorage));
+  stop();
+  liveMode.end();
+  refreshSettings();
+  return settings();
+});
+handle("liveControl", (action) => {
+  if (action === "pause") pause();
+  else if (action === "resume") resume();
+  else if (action === "cancel") {
+    dropHold();
+    stop();
+    liveMode.end();
+  }
+  refreshSettings();
+  return settings();
+});
 handle("voiceSetup", (action) => setUpVoice(action));
 handle("voicePreview", () => previewVoice());
 ipcMain.on("voices", (event, list) => {
@@ -3973,11 +4322,14 @@ async function startListening(requested, automatic) {
   if (lesson) return;
   if (waylandOnly) throw Error(localOnlyMessage);
   if (config.voice === false) return;
-  if (!configured()) {
+  const owns = liveOwns();
+  if (!configured() && !owns) {
     setup.open("ai");
     return;
   }
-  if (!hearsDirectly() && !whisperLanguage(config.language))
+  // Gemini Live can do the hearing. Otherwise this computer does.
+  const here = owns ? !geminiEars() : !hearsDirectly();
+  if (here && !whisperLanguage(config.language))
     throw Error(
       "Opensky can’t turn this language into text on this computer yet. Type instead, or choose another language.",
     );
@@ -3991,7 +4343,11 @@ async function startListening(requested, automatic) {
   request = undefined;
   driver.beginInput?.();
   guard.access.warm?.();
-  const client = connect();
+  if (owns && here) {
+    live?.close();
+    live = createEars();
+  }
+  const client = owns && here ? live : connect();
   if (requested !== epoch) return;
   if (!client.speech?.recognize) numbers.clear();
   if (client.voiceReady) {
@@ -3999,7 +4355,7 @@ async function startListening(requested, automatic) {
     busy = true;
     ui("busy", true);
     status(
-      hearsDirectly()
+      !here
         ? tr("Connecting to {service}", { service: serviceName(provider()) })
         : tr("Starting voice…"),
     );
@@ -4023,7 +4379,7 @@ async function startListening(requested, automatic) {
   }
   if (requested !== epoch) return;
   const target = origin();
-  holding = automatic && !linux && !hearsDirectly() && bar.isFocused();
+  holding = automatic && !linux && here && bar.isFocused();
   const version = barFocusVersion;
   let released = true;
   try {
@@ -4044,11 +4400,12 @@ async function startListening(requested, automatic) {
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
+  if (owns) liveMode.setListening(true);
   return { capture: !compositor, rate: client.rate || 24000 };
 }
 // Prepare the local CLI during typing. No microphone, frames or prompt are sent.
 ipcMain.on("warm", () => {
-  if (lesson || waylandOnly) return;
+  if (lesson || waylandOnly || liveOwns()) return;
   // Stop ended the reader that tells where keys go. Starting it reads nothing.
   guard.access.warm?.();
   if (!configured() || provider() !== "chatgpt" || live || busy || voice)
@@ -4407,7 +4764,7 @@ ipcMain.on("next", (event, act, updateRequest) => {
     return answer?.(act === "update");
   }
   if (waylandOnly) return;
-  if (act === "resume") return resume();
+  if (act === "resume" || (act === "carry" && onHold?.live)) return resume();
   if (act === "asks:seen") return write({ ...config, asksLess: true });
   if (act === "daily:on") {
     // The message is on screen, so checks can start. Seeing an old one must
@@ -4490,11 +4847,14 @@ async function run(input, command) {
   const saved = isWorkflow(input);
   // File operations stay local on GNOME. Replay still requests sharing.
   const localWorkflow = driver.gnome && saved && managesWorkflows(input);
-  if (!saved && !step && !configured() && !target) {
+  if (!saved && !step && !configured() && !target && !liveOwns()) {
     ui("draft", input);
     setup.open("ai");
     return;
   }
+  // A command of Opensky's own takes the place of the live request, and so
+  // does anything new while a live step is going out.
+  if (saved || step || liveMode.agent?.executing) liveMode.cancel();
   if (live) live.interrupt();
   else cancel();
   watchEscape();
@@ -4574,6 +4934,11 @@ async function run(input, command) {
         return;
       }
       if (token !== epoch) return;
+      // The live loop takes it. The conversation AI is not asked.
+      if (liveOwns()) {
+        liveMode.hear(input, { final: true, utterance: nextUtterance() });
+        return;
+      }
       if (!configured()) {
         finish(tr("Couldn’t find that on your screen."), "reply");
         return;
@@ -4633,6 +4998,7 @@ function cleanup() {
   updates.close();
   driver.close?.();
   closeLabelWorker();
+  liveMode.end();
   live?.close();
   live = null;
   auth?.close();

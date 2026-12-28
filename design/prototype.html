@@ -4231,7 +4231,7 @@
       const PAGES = {
         main() {
           const bad = off("mic") || off("ctl") || off("scr");
-          return `<div class="glass sheet">${bar("idle", "", { close: "idle" })}<div class="set in">${link("Your AI", S.ai + ", " + plain(S.model), "", 'data-pg="ai"')}${link("Voice", !S.voice ? "Off" : S.live || (S.ai === "ChatGPT" && S.set.away) ? "Heard by " + S.ai : "Turned into text on " + here(), "", 'data-pg="voice"')}${link("Ask before", ["Moving, sending, buying, deleting", "Every click and keystroke", "Never asks"][S.set.ask || 0], "", 'data-pg="ask"')}${link("Access", bad ? '<span style="color:var(--color-warn)">Something is off</span>' : "Everything is on", "", 'data-pg="access"')}${link("Shortcut", S.set.keys || keyName(), "", 'data-pg="keys"')}${line(
+          return `<div class="glass sheet">${bar("idle", "", { close: "idle" })}<div class="set in">${link("Your AI", S.ai + ", " + plain(S.model), "", 'data-pg="ai"')}${link("Voice", !S.voice ? "Off" : S.live || (S.ai === "ChatGPT" && S.set.away) ? "Heard by " + S.ai : "Turned into text on " + here(), "", 'data-pg="voice"')}${link("Ask before", ["Moving, sending, buying, deleting", "Every click and keystroke", "Never asks"][S.set.ask || 0], "", 'data-pg="ask"')}${link("Live agent", S.set.liveOn ? (S.set.liveModel ? "On" : "Live model not configured") : "Off", "", 'data-pg="live"')}${link("Access", bad ? '<span style="color:var(--color-warn)">Something is off</span>' : "Everything is on", "", 'data-pg="access"')}${link("Shortcut", S.set.keys || keyName(), "", 'data-pg="keys"')}${line(
             "Show Opensky in",
             "",
             `<span class="where" role="group" aria-label="Show Opensky in">${[
@@ -4345,6 +4345,37 @@
               ["Every click and keystroke", "Slower. You approve each step."],
               ["Never", "Opensky acts without checking with you."],
             ])}<p class="tip ${a === 2 ? "w" : ""}">${a === 2 ? "A wrong click could send, buy or delete something. Stop still works at any time." : "You can always say or press Stop."}</p>`,
+          );
+        },
+        live() {
+          const ready = !!S.set.liveModel,
+            on = !!S.set.liveOn,
+            safe = `<div class="safe">${I.lock}<span>Your words and the names of apps and buttons go to 127.0.0.1:11434. No pictures or sound.</span></div>`;
+          return page(
+            "Live agent",
+            `${line("Live agent", ready ? "Acts while you’re still talking" : "Live model not configured", sw(on, "liveOn", "Live agent"))}${link("Live model", ready ? "127.0.0.1:11434" : "Not set up yet", "", 'data-pg="livemodel"')}${on && ready ? safe : '<p class="tip">Until then, Opensky works as usual with your AI.</p>'}${
+              on && ready
+                ? `<div class="lab">Current task</div>${line("Open my downloads and show the newest file", "Watching for a change", "")}${line("App in front", "explorer.exe", "")}${line("Last result", "open: verified", "")}<div class="two">${b1("Pause", "")}${b1("Cancel task", "")}</div>`
+                : ""
+            }`,
+          );
+        },
+        livemodel() {
+          return page(
+            "Live model",
+            `<input class="find" aria-label="Address" placeholder="Address" value="${S.set.liveModel ? "http://127.0.0.1:11434/v1/chat/completions" : ""}"><div style="height:6px"></div><input class="find" aria-label="Model name" placeholder="Model name" value="${S.set.liveModel ? "qwen3:8b" : ""}"><div style="height:6px"></div><input class="find" type="password" aria-label="Key, if it needs one" placeholder="Key, if it needs one">${line(
+              "Format",
+              "",
+              seg(
+                "format",
+                [
+                  ["0", "OpenAI"],
+                  ["1", "Opensky"],
+                ],
+                "0",
+              ),
+            )}<p class="tip">Such as http://127.0.0.1:11434/v1</p><div class="two" style="padding:4px 0 8px">${b2("Save", 'data-pg="live"')}</div>`,
+            "live",
           );
         },
         checks() {
@@ -5935,6 +5966,33 @@
               () => {
                 S.set.ask = 2;
                 sett("ask");
+              },
+            ],
+            [
+              "settings-live-off",
+              "Live agent without a model",
+              "It says that no model is set up, and Opensky works as usual.",
+              () => {
+                S.set.liveOn = true;
+                sett("live");
+              },
+            ],
+            [
+              "settings-live",
+              "Live agent",
+              "Who receives the words, what it’s doing and how to stop it.",
+              () => {
+                S.set.liveOn = S.set.liveModel = true;
+                sett("live");
+              },
+            ],
+            [
+              "settings-live-model",
+              "Live model",
+              "An address, a name and a key if it needs one. Nothing is chosen for you.",
+              () => {
+                S.set.liveModel = true;
+                sett("livemodel");
               },
             ],
             [

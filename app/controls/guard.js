@@ -215,6 +215,8 @@ class Guard {
     untouched = () => false,
     pressed = () => false,
     report = () => {},
+    // Steps that ask even where the setting wouldn't.
+    careful = () => false,
   }) {
     Object.assign(this, {
       access,
@@ -241,6 +243,7 @@ class Guard {
       untouched,
       pressed,
       report,
+      careful,
     });
     this.aiming = false;
     this.reset();
@@ -248,7 +251,7 @@ class Guard {
   asks(step, item, kind) {
     // A numbered selection is chosen locally from a badge, so it always gets
     // the preview and one-time approval promised in SECURITY.md.
-    if (item?.number != null) return true;
+    if (item?.number != null || this.careful(step, item)) return true;
     const mode = this.reviewMode();
     if (mode === "never") return false;
     // Ask when a mistake would pay, send, delete, move or record something.

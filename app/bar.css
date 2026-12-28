@@ -173,3 +173,6 @@
 .head [role="heading"]:focus {
   outline: none;
 }
+#settings .find + .find {
+  margin-top: 6px;
+}

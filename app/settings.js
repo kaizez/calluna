@@ -125,6 +125,60 @@ function aiStatus() {
     ? tr("Key from {variable}", { variable: saved.env })
     : tr("Key saved on {computer}", { computer: here() });
 }
+// The live agent in one line, for the first page of Settings.
+function liveLine() {
+  const { live = {} } = prefs;
+  if (!live.on) return tr("Off");
+  if (!live.ready) return tr("Live model not configured");
+  if (live.paused) return tr("Paused");
+  if (live.error) return tr("The live model didn’t answer.");
+  return tr("On");
+}
+// Who receives the words, so that it's said on the same screen.
+function liveHost() {
+  try {
+    return new URL(prefs.live.url).host;
+  } catch {
+    return prefs.live.url;
+  }
+}
+// What the live agent is doing now. It's kept in memory only.
+function liveTask() {
+  const { live = {} } = prefs;
+  if (!live.on || !live.ready || !live.goal) return [];
+  const doing = live.paused
+    ? tr("Paused")
+    : live.partial
+      ? tr("Still listening")
+      : {
+          waiting: tr("Watching for a change"),
+          acting: tr("Working"),
+          ask: tr("Needs your answer"),
+          blocked: tr("Blocked"),
+          done: tr("Done"),
+        }[live.status] || tr("Thinking");
+  const over = ["ask", "blocked", "done"].includes(live.status);
+  const control = (action) =>
+    attempt(() => sky.invoke("liveControl", action).then(applyPrefs));
+  return [
+    h(".lab", null, tr("Current task")),
+    row(h("span", { dir: "auto" }, live.goal), live.reason || doing),
+    live.app && row(tr("App in front"), live.app),
+    live.action && row(tr("Current step"), live.action),
+    live.result && row(tr("Last result"), live.result),
+    live.watches.length > 0 && row(tr("Watching for"), live.watches.join(", ")),
+    !over &&
+      two(
+        btn(
+          "sec",
+          tr(live.paused ? "Resume" : "Pause"),
+          quietly(control(live.paused ? "resume" : "pause")),
+        ),
+        btn("sec", tr("Cancel task"), quietly(control("cancel"))),
+      ),
+  ];
+}
+
 // Where the sound goes. Only ChatGPT works both ways without a live
 // conversation, so only there it's a choice.
 function hearing() {
@@ -212,6 +266,9 @@ const pages = {
             : tr("Turned into text on {computer}", { computer: here() }),
       ),
       section("ask", tr("Ask before"), tr(askNames[prefs.reviewMode])),
+      section("live", tr("Live agent"), liveLine(), {
+        warn: !!prefs.live?.on && !prefs.live.ready,
+      }),
       section(
         "access",
         tr("Access"),
@@ -612,6 +669,100 @@ const pages = {
       ),
     ];
   },
+  live() {
+    const { live } = prefs;
+    return [
+      toggles(
+        tr("Live agent"),
+        live.ready
+          ? tr("Acts while you’re still talking")
+          : tr("Live model not configured"),
+        live.on,
+        attempt((on) => set("liveAgent", on)),
+      ),
+      section(
+        "livemodel",
+        tr("Live model"),
+        live.ready ? liveHost() : tr("Not set up yet"),
+      ),
+      live.on &&
+        live.ready &&
+        safe(
+          tr(
+            "Your words and the names of apps and buttons go to {service}. No pictures or sound.",
+            { service: liveHost() },
+          ),
+        ),
+      !(live.on && live.ready) &&
+        tip(tr("Until then, Opensky works as usual with your AI.")),
+      live.error &&
+        tip(tr("The live model didn’t answer.") + " " + live.error, "warn"),
+      ...liveTask(),
+    ];
+  },
+  livemodel() {
+    const { live } = prefs;
+    const locked = live.fromEnvironment;
+    const field = (label, props) =>
+      h("input.find", {
+        "aria-label": label,
+        placeholder: label,
+        spellcheck: "false",
+        autocomplete: "off",
+        disabled: locked,
+        ...props,
+      });
+    const url = field(tr("Address"), { value: live.url, dir: "ltr" });
+    const model = field(tr("Model name"), { value: live.model, dir: "ltr" });
+    const key = field(
+      live.hasKey ? tr("Key saved") : tr("Key, if it needs one"),
+      { type: "password" },
+    );
+    let format = live.format;
+    return [
+      url,
+      model,
+      key,
+      row(
+        tr("Format"),
+        "",
+        segments(
+          tr("Format"),
+          [
+            ["openai", "OpenAI"],
+            ["proposals", "Opensky"],
+          ],
+          format,
+          (value) => (format = value),
+        ),
+      ),
+      tip(
+        locked
+          ? tr("Set by {variable}", { variable: "OPENSKY_DECISION_URL" })
+          : tr("Such as {address}", { address: "http://127.0.0.1:11434/v1" }),
+      ),
+      !locked &&
+        two(
+          btn(
+            "pri",
+            tr("Save"),
+            quietly(
+              attempt(async () => {
+                applyPrefs(
+                  await sky.invoke("liveModel", {
+                    url: url.value,
+                    format,
+                    model: model.value,
+                    key: key.value,
+                  }),
+                );
+                go("live");
+              }),
+            ),
+          ),
+        ),
+    ];
+  },
   access() {
     return [
       ...accessRows().map((r) => r.node),
@@ -820,6 +971,8 @@ const titles = {
   voice: ["Voice", "main"],
   language: ["Language", "voice"],
   speech: ["Reply voice", "voice"],
+  live: ["Live agent", "main"],
+  livemodel: ["Live model", "live"],
   ask: ["Ask before", "main"],
   access: ["Access", "main"],
   checks: ["Computer check", "access"],
@@ -1019,7 +1172,7 @@ function applyPrefs(next) {
   if (
     !page ||
     recording ||
-    ["instructions", "models", "language"].includes(page)
+    ["instructions", "models", "language", "livemodel"].includes(page)
   )
     return;
   const top = $("settings").scrollTop;

@@ -281,7 +281,7 @@ class Gemini {
             (e) => fail(e.message),
             this.displayVersion,
           );
-          if (this.streaming) this.startVideo();
+          if (this.streaming && !this.ears) this.startVideo();
           resolve();
           return;
         }
@@ -305,7 +305,8 @@ class Gemini {
     if (data.length !== this.rate / 25) return;
     if (!this.streaming) {
       this.streaming = true;
-      this.startVideo();
+      // As ears only, it gets no picture.
+      if (!this.ears) this.startVideo();
     }
     // Bound the backlog on a slow uplink. Acting on seconds-old input is unsafe.
     if (this.ws.bufferedAmount > 1024 * 1024)
@@ -420,6 +421,7 @@ class Gemini {
       return this.renewIfIdle();
     }
     if (e.cost != null) this.cost?.(e.cost);
+    if (this.ears) return this.overhear(e);
     if (e.started) this.speaking = true;
     if (
       e.started ||
@@ -495,6 +497,37 @@ class Gemini {
       } else this.done(finalReply(turn).trim() || "Done");
       this.renewIfIdle();
     }
+  }
+  // With the live agent on, this conversation only turns speech into words.
+  // What it replies is ignored, and no call of its runs.
+  overhear(e) {
+    const finish = () => {
+      const said = this.said;
+      this.said = null;
+      if (said) this.ears.heard(said.text, { final: true, utterance: said.id });
+    };
+    if (e.started || e.interrupted) finish();
+    if (e.transcript) {
+      this.said ??= { id: this.ears.next(), text: "" };
+      const { said } = this;
+      // Google sends fragments. OpenRouter sends the whole sentence at once.
+      said.text = this.direct ? said.text + e.transcript : e.transcript;
+      if (!this.direct) return finish();
+      this.ears.partial?.(said.text);
+      this.ears.heard(said.text, { final: false, utterance: said.id });
+    }
+    if (e.calls?.length) {
+      finish();
+      const output =
+        "Nothing ran. Opensky’s live agent handles this request. Do not call tools.";
+      for (const message of this.wire.results(
+        e.calls.map(({ id, name }) => ({ id, name, response: { output } })),
+        null,
+        true,
+      ))
+        this.send(message);
+    }
+    if (e.done) finish();
   }
   async goOn(turn, text) {
     turn.preparing = true;
@@ -731,6 +764,7 @@ class Gemini {
     this.done("Listening…");
   }
   interrupt() {
+    this.said = null;
     this.turn?.controller.abort();
     this.cancel();
     if (this.turn || this.speaking) {

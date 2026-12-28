@@ -129,7 +129,7 @@ class Speech {
   }
   // Whether there's time to transcribe words while they're still being said.
   get quick() {
-    const every = previewBlocks * 20;
+    const every = this.previewMs ?? previewBlocks * 20;
     return !(this.took >= every) && canPreviewSpeech(every);
   }
   startPartial() {
