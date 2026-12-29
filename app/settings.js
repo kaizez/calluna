@@ -134,8 +134,99 @@ function liveLine() {
   if (live.error) return tr("The live model didn’t answer.");
   return tr("On");
 }
+// OpenJev in one line, for the Live agent page.
+function openJevLine() {
+  const { local, selected } = prefs.live;
+  if (!local?.runtime) return tr("Not available in this version");
+  if (local.state === "getting")
+    return tr("Downloading: {percent}%", { percent: percentOf(local) });
+  if (local.state === "checking") return tr("Checking the download");
+  if (local.state !== "ready") return tr("Not installed");
+  if (!selected) return tr("Installed");
+  if (local.server === "failed") return tr("It couldn’t start");
+  return (
+    {
+      starting: tr("Starting"),
+      ready: tr("Ready"),
+    }[local.server] ?? tr("Selected")
+  );
+}
+const percentOf = ({ done, total }) => Math.floor((100 * done) / total);
+// The page where OpenJev is installed, chosen and set up.
+function openJevPage() {
+  const { live } = prefs;
+  const { local } = live;
+  const about = tip(
+    tr(
+      "A small model that picks the next step on this computer. It doesn’t chat.",
+    ),
+  );
+  if (!local?.runtime)
+    return [about, tip(tr("Not available in this version"), "warn")];
+  if (!local.enoughMemory)
+    return [
+      about,
+      tip(
+        tr("OpenJev needs {size} GB of memory.", { size: local.needs.memory }),
+        "warn",
+      ),
+    ];
+  const size = Math.round(local.total / 1e6);
+  const run = (action) =>
+    quietly(async () => applyPrefs(await sky.invoke("onejev", action)));
+  const busy = ["getting", "checking"].includes(local.state);
+  if (local.state === "ready")
+    return [
+      about,
+      row(tr("OpenJev is installed"), openJevLine()),
+      (!live.selected || local.server === "failed") &&
+        two(
+          btn(
+            "pri",
+            tr(live.selected ? "Try again" : "Use OpenJev"),
+            run("use"),
+          ),
+        ),
+      toggles(
+        tr("Let it see the screen"),
+        tr("Text boxes and Opensky’s bar are painted over. Slower."),
+        live.look,
+        attempt((on) => set("liveLook", on)),
+      ),
+      safe(tr("Nothing it reads leaves this computer.")),
+      tip("OneJev 1.6 0.8B · " + local.license),
+    ];
+  const trouble = {
+    space: tr("There isn’t enough free space."),
+    changed: tr("The download didn’t arrive intact. Try again."),
+    stopped: tr("The download stopped. It carries on where it left off."),
+    failed: tr("The download failed. Try again."),
+  }[local.state];
+  return [
+    about,
+    row(
+      "OneJev 1.6 0.8B",
+      tr("{size} MB from huggingface.co", { size }) + " · " + local.license,
+    ),
+    busy && row(openJevLine()),
+    trouble && tip(trouble, "warn"),
+    tip(
+      tr("Needs {size} GB of free space.", { size: local.needs.storage }) +
+        " " +
+        tr(
+          "Speech, the model and the safety checks still take a moment before a step.",
+        ),
+    ),
+    two(
+      busy
+        ? btn("sec", tr("Cancel download"), run("cancel"))
+        : btn("pri", tr("Download {size} MB", { size }), run("download")),
+    ),
+  ];
+}
 // Who receives the words, so that it's said on the same screen.
 function liveHost() {
+  if (prefs.live.selected) return "OpenJev";
   try {
     return new URL(prefs.live.url).host;
   } catch {
@@ -681,17 +772,30 @@ const pages = {
         attempt((on) => set("liveAgent", on)),
       ),
       section(
+        "openjev",
+        tr(live.local?.state === "ready" ? "OpenJev" : "Install OpenJev"),
+        openJevLine(),
+      ),
+      section(
         "livemodel",
         tr("Live model"),
         live.ready ? liveHost() : tr("Not set up yet"),
       ),
+      toggles(
+        tr("Say “Done”"),
+        tr("A short spoken reply after a finished step"),
+        live.acknowledge,
+        attempt((on) => set("liveAcknowledge", on)),
+      ),
       live.on &&
         live.ready &&
         safe(
-          tr(
-            "Your words and the names of apps and buttons go to {service}. No pictures or sound.",
-            { service: liveHost() },
-          ),
+          live.selected
+            ? tr("Nothing it reads leaves this computer.")
+            : tr(
+                "Your words and the names of apps and buttons go to {service}. No pictures or sound.",
+                { service: liveHost() },
+              ),
         ),
       !(live.on && live.ready) &&
         tip(tr("Until then, Opensky works as usual with your AI.")),
@@ -700,6 +804,7 @@ const pages = {
       ...liveTask(),
     ];
   },
+  openjev: openJevPage,
   livemodel() {
     const { live } = prefs;
     const locked = live.fromEnvironment;
@@ -972,6 +1077,7 @@ const titles = {
   language: ["Language", "voice"],
   speech: ["Reply voice", "voice"],
   live: ["Live agent", "main"],
+  openjev: ["OpenJev", "live"],
   livemodel: ["Live model", "live"],
   ask: ["Ask before", "main"],
   access: ["Access", "main"],

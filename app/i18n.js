@@ -941,6 +941,45 @@ const korean = {
   "Live agent": "실시간 에이전트",
   "Acts while you’re still talking": "말하는 동안에도 실행합니다",
   "Live model": "실시간 모델",
+  "Not available in this version": "이 버전에서는 사용할 수 없음",
+  "Downloading: {percent}%": "다운로드 중: {percent}%",
+  "Checking the download": "다운로드 확인 중",
+  "Not installed": "설치되지 않음",
+  Installed: "설치됨",
+  "It couldn’t start": "시작할 수 없음",
+  Starting: "시작 중",
+  Selected: "선택됨",
+  "A small model that picks the next step on this computer. It doesn’t chat.":
+    "이 컴퓨터에서 다음 단계를 고르는 작은 모델입니다. 대화는 하지 않습니다.",
+  "OpenJev needs {size} GB of memory.":
+    "OpenJev에는 {size}GB 메모리가 필요합니다.",
+  "OpenJev is installed": "OpenJev가 설치되었습니다",
+  "Use OpenJev": "OpenJev 사용",
+  "Let it see the screen": "화면 보기 허용",
+  "Text boxes and Opensky’s bar are painted over. Slower.":
+    "입력란과 Opensky 막대는 가려집니다. 더 느립니다.",
+  "Nothing it reads leaves this computer.":
+    "모델이 읽는 내용은 이 컴퓨터를 벗어나지 않습니다.",
+  "There isn’t enough free space.": "저장 공간이 부족합니다.",
+  "The download didn’t arrive intact. Try again.":
+    "다운로드한 파일이 손상되었습니다. 다시 시도하세요.",
+  "The download stopped. It carries on where it left off.":
+    "다운로드가 중단되었습니다. 중단한 지점부터 이어집니다.",
+  "The download failed. Try again.":
+    "다운로드에 실패했습니다. 다시 시도하세요.",
+  "{size} MB from huggingface.co": "huggingface.co에서 {size}MB",
+  "Needs {size} GB of free space.": "여유 공간 {size}GB가 필요합니다.",
+  "Speech, the model and the safety checks still take a moment before a step.":
+    "단계를 실행하기 전에 음성 인식, 모델, 안전 확인에 잠시 시간이 걸립니다.",
+  "Download {size} MB": "{size}MB 다운로드",
+  OpenJev: "OpenJev",
+  "Install OpenJev": "OpenJev 설치",
+  "Install OpenJev first.": "먼저 OpenJev를 설치하세요.",
+  "Say “Done”": "“완료” 말하기",
+  "A short spoken reply after a finished step": "단계를 마친 뒤 짧게 말합니다",
+  "I’m not sure what to do next. Say it another way.":
+    "다음에 무엇을 해야 할지 모르겠습니다. 다르게 말해 주세요.",
+  "I can’t do that from here.": "여기에서는 할 수 없습니다.",
   "Your words and the names of apps and buttons go to {service}. No pictures or sound.":
     "말한 내용과 앱 및 버튼 이름이 {service}에 전송됩니다. 사진과 소리는 보내지 않습니다.",
   "Until then, Opensky works as usual with your AI.":
@@ -1929,6 +1968,41 @@ const simplifiedChinese = {
   "Live agent": "实时助手",
   "Acts while you’re still talking": "你还在说话时就开始操作",
   "Live model": "实时模型",
+  "Not available in this version": "此版本不提供",
+  "Downloading: {percent}%": "正在下载：{percent}%",
+  "Checking the download": "正在检查下载内容",
+  "Not installed": "未安装",
+  Installed: "已安装",
+  "It couldn’t start": "无法启动",
+  Starting: "正在启动",
+  Selected: "已选择",
+  "A small model that picks the next step on this computer. It doesn’t chat.":
+    "在此电脑上选择下一步的小型模型。它不会聊天。",
+  "OpenJev needs {size} GB of memory.": "OpenJev 需要 {size} GB 内存。",
+  "OpenJev is installed": "OpenJev 已安装",
+  "Use OpenJev": "使用 OpenJev",
+  "Let it see the screen": "允许它查看屏幕",
+  "Text boxes and Opensky’s bar are painted over. Slower.":
+    "文本框和 Opensky 工具条会被遮盖。速度较慢。",
+  "Nothing it reads leaves this computer.": "它读取的内容不会离开此电脑。",
+  "There isn’t enough free space.": "可用空间不足。",
+  "The download didn’t arrive intact. Try again.": "下载内容不完整。请重试。",
+  "The download stopped. It carries on where it left off.":
+    "下载已中断。会从中断处继续。",
+  "The download failed. Try again.": "下载失败。请重试。",
+  "{size} MB from huggingface.co": "来自 huggingface.co，{size} MB",
+  "Needs {size} GB of free space.": "需要 {size} GB 可用空间。",
+  "Speech, the model and the safety checks still take a moment before a step.":
+    "每一步之前，语音识别、模型和安全检查仍需片刻。",
+  "Download {size} MB": "下载 {size} MB",
+  OpenJev: "OpenJev",
+  "Install OpenJev": "安装 OpenJev",
+  "Install OpenJev first.": "请先安装 OpenJev。",
+  "Say “Done”": "说“完成”",
+  "A short spoken reply after a finished step": "完成步骤后简短语音回复",
+  "I’m not sure what to do next. Say it another way.":
+    "不确定下一步该做什么。请换个说法。",
+  "I can’t do that from here.": "在这里无法做到。",
   "Your words and the names of apps and buttons go to {service}. No pictures or sound.":
     "你说的话以及应用和按钮的名称会发送给 {service}。不发送图片或声音。",
   "Until then, Opensky works as usual with your AI.":
@@ -2914,6 +2988,41 @@ const traditionalChinese = {
   "Live agent": "即時助理",
   "Acts while you’re still talking": "你還在說話時就開始操作",
   "Live model": "即時模型",
+  "Not available in this version": "此版本未提供",
+  "Downloading: {percent}%": "正在下載：{percent}%",
+  "Checking the download": "正在檢查下載內容",
+  "Not installed": "未安裝",
+  Installed: "已安裝",
+  "It couldn’t start": "無法啟動",
+  Starting: "正在啟動",
+  Selected: "已選擇",
+  "A small model that picks the next step on this computer. It doesn’t chat.":
+    "在這部電腦上選擇下一步的小型模型。它不會聊天。",
+  "OpenJev needs {size} GB of memory.": "OpenJev 需要 {size} GB 記憶體。",
+  "OpenJev is installed": "OpenJev 已安裝",
+  "Use OpenJev": "使用 OpenJev",
+  "Let it see the screen": "允許它查看螢幕",
+  "Text boxes and Opensky’s bar are painted over. Slower.":
+    "文字方塊和 Opensky 工具列會被遮蓋。速度較慢。",
+  "Nothing it reads leaves this computer.": "它讀取的內容不會離開這部電腦。",
+  "There isn’t enough free space.": "可用空間不足。",
+  "The download didn’t arrive intact. Try again.": "下載內容不完整。請重試。",
+  "The download stopped. It carries on where it left off.":
+    "下載已中斷。會從中斷處繼續。",
+  "The download failed. Try again.": "下載失敗。請重試。",
+  "{size} MB from huggingface.co": "來自 huggingface.co，{size} MB",
+  "Needs {size} GB of free space.": "需要 {size} GB 可用空間。",
+  "Speech, the model and the safety checks still take a moment before a step.":
+    "每一步之前，語音辨識、模型和安全檢查仍需片刻。",
+  "Download {size} MB": "下載 {size} MB",
+  OpenJev: "OpenJev",
+  "Install OpenJev": "安裝 OpenJev",
+  "Install OpenJev first.": "請先安裝 OpenJev。",
+  "Say “Done”": "說「完成」",
+  "A short spoken reply after a finished step": "完成步驟後簡短語音回覆",
+  "I’m not sure what to do next. Say it another way.":
+    "不確定下一步該做什麼。請換個說法。",
+  "I can’t do that from here.": "在這裡無法做到。",
   "Your words and the names of apps and buttons go to {service}. No pictures or sound.":
     "你說的話以及 App 和按鈕的名稱會傳送給 {service}。不傳送圖片或聲音。",
   "Until then, Opensky works as usual with your AI.":

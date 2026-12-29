@@ -328,12 +328,19 @@ class LiveAgent {
       // Facts the person saved themselves. The host says what they are.
       const notes = this.notes?.();
       if (notes) input.state.notes = String(notes).slice(0, 6000);
+      const { hostBuilt } = this.model;
       const reply = await unless(
         limit,
-        this.model.decide(input, { signal: limit }),
+        this.model.decide(input, {
+          signal: limit,
+          // So that a model that picks from a list isn't offered these again.
+          ...(hostBuilt && {
+            ran: structuredClone([...this.ran, ...this.refused]),
+          }),
+        }),
       );
       if (epoch !== this.epoch) return;
-      ranked = proposals(reply, this.actions);
+      ranked = proposals(reply, this.actions, { hostBuilt });
     } catch (error) {
       if (epoch !== this.epoch) return;
       // The next observation asks again, within the budget.
@@ -473,9 +480,11 @@ class LiveAgent {
 // Where the facts behind a condition come from.
 function sources(condition) {
   if (condition.type === "all") return condition.of.flatMap(sources);
-  if (condition.type === "foreground") return ["app"];
+  if (["foreground", "left"].includes(condition.type)) return ["app"];
   if (condition.type === "value") return ["value:" + condition.key];
-  return condition.type === "changed" ? [] : ["uia"];
+  return ["changed", "controls_changed"].includes(condition.type)
+    ? []
+    : ["uia"];
 }
 
 module.exports = { LiveAgent, provisional };

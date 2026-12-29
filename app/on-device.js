@@ -27,14 +27,24 @@ const model = {
     },
   ],
 };
-const total = model.files.reduce((sum, file) => sum + file.size, 0);
+const size = (files) => files.reduce((sum, file) => sum + file.size, 0);
+const total = size(model.files);
 const needs = { memory: 8, storage: 3 };
+// What a model needs to be downloaded and served. The private conversation
+// model is the default, and onejev.js has the live agent's decision model.
+const profile = {
+  ...model,
+  source,
+  needs,
+  flags: ["--ctx-size", "8192", "--parallel", "1", "--jinja"],
+};
 
 class ModelServer extends PackagedServer {
   constructor(dir, models, options = {}) {
     const { platform = process.platform } = options;
     super(dir, { timeout: 120000, ...options, list: [program(platform)] });
     this.models = models;
+    this.profile = options.profile ?? profile;
   }
   available() {
     return fs.existsSync(path.join(this.dir, this.programs[0]));
@@ -48,9 +58,10 @@ class ModelServer extends PackagedServer {
     return [
       ["--host", "127.0.0.1", "--port", String(port)],
       ["--api-prefix", prefix],
-      ["--model", model.files[0].name, "--mmproj", model.files[1].name],
-      ["--ctx-size", "8192", "--parallel", "1"],
-      ["--offline", "--no-webui", "--jinja"],
+      ["--model", this.profile.files[0].name],
+      ["--mmproj", this.profile.files[1].name],
+      this.profile.flags,
+      ["--offline", "--no-webui"],
     ].flat();
   }
   async warm() {}
@@ -67,9 +78,13 @@ class OnDevice {
     memory = os.totalmem(),
     translated,
     server,
+    profile: own = profile,
   }) {
     Object.assign(this, { folder, changed, request, delay, memory });
-    this.server = server || new ModelServer(programs, folder, { translated });
+    this.profile = own;
+    this.total = size(own.files);
+    this.server =
+      server || new ModelServer(programs, folder, { translated, profile: own });
     this.phase = "idle";
   }
   file(name) {
@@ -86,7 +101,7 @@ class OnDevice {
   saved() {
     let finished = 0,
       partial = 0;
-    for (const { name, size } of model.files) {
+    for (const { name, size } of this.profile.files) {
       if (this.size(name) === size) finished += size;
       else {
         const bytes = this.size(name + ".part");
@@ -96,7 +111,7 @@ class OnDevice {
     return { finished, done: finished + partial };
   }
   complete() {
-    return this.saved().finished === total;
+    return this.saved().finished === this.total;
   }
   free() {
     let dir = this.folder;
@@ -111,20 +126,21 @@ class OnDevice {
   }
   state() {
     const { finished, done } = this.saved();
-    const ready = finished === total;
+    const ready = finished === this.total;
     // Retain the original installation headroom. A partial file may still
     // fail verification or need a fresh transfer, so give it no credit here.
-    const storage = Math.ceil((needs.storage * 1e9 - finished) / 1e8) / 10;
+    const storage =
+      Math.ceil((this.profile.needs.storage * 1e9 - finished) / 1e8) / 10;
     return {
       supported: this.server.available(),
       // Sold as 8 GB, reported as slightly less or more.
       memory: Math.round(this.memory / 2 ** 30),
       storage: this.free(),
-      needs: { ...needs, storage },
+      needs: { ...this.profile.needs, storage },
       have: ready || !!this.job,
       state: ready ? "ready" : this.phase === "ready" ? "idle" : this.phase,
       done: this.job ? this.done : done,
-      total,
+      total: this.total,
     };
   }
   report(phase) {
@@ -134,16 +150,16 @@ class OnDevice {
   download() {
     if (this.job) return;
     const { finished, done } = this.saved();
-    if (finished === total) return;
+    if (finished === this.total) return;
     this.done = done;
     const controller = (this.controller = new AbortController());
     this.phase = "getting";
     let last = 0;
     this.job = (async () => {
       let before = 0;
-      for (const item of model.files) {
+      for (const item of this.profile.files) {
         await download(
-          { ...item, url: source + item.name },
+          { ...item, url: this.profile.source + item.name },
           this.file(item.name),
           {
             signal: controller.signal,

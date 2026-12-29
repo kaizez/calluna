@@ -4353,11 +4353,31 @@
             safe = `<div class="safe">${I.lock}<span>Your words and the names of apps and buttons go to 127.0.0.1:11434. No pictures or sound.</span></div>`;
           return page(
             "Live agent",
-            `${line("Live agent", ready ? "Acts while you’re still talking" : "Live model not configured", sw(on, "liveOn", "Live agent"))}${link("Live model", ready ? "127.0.0.1:11434" : "Not set up yet", "", 'data-pg="livemodel"')}${on && ready ? safe : '<p class="tip">Until then, Opensky works as usual with your AI.</p>'}${
+            `${line("Live agent", ready ? "Acts while you’re still talking" : "Live model not configured", sw(on, "liveOn", "Live agent"))}${link(S.set.openJev === "ready" ? "OpenJev" : "Install OpenJev", S.set.openJev === "ready" ? "Ready" : "Not installed", "", 'data-pg="openjev"')}${link("Live model", ready ? "127.0.0.1:11434" : "Not set up yet", "", 'data-pg="livemodel"')}${line("Say “Done”", "A short spoken reply after a finished step", sw(false, "liveAck", "Say “Done”"))}${on && ready ? safe : '<p class="tip">Until then, Opensky works as usual with your AI.</p>'}${
               on && ready
                 ? `<div class="lab">Current task</div>${line("Open my downloads and show the newest file", "Watching for a change", "")}${line("App in front", "explorer.exe", "")}${line("Last result", "open: verified", "")}<div class="two">${b1("Pause", "")}${b1("Cancel task", "")}</div>`
                 : ""
             }`,
+          );
+        },
+        openjev() {
+          const about =
+            '<p class="tip">A small model that picks the next step on this computer. It doesn’t chat.</p>';
+          const model = line(
+            "OneJev 1.6 0.8B",
+            "928 MB from huggingface.co · Apache-2.0",
+            "",
+          );
+          const note =
+            '<p class="tip">Needs 2 GB of free space. Speech, the model and the safety checks still take a moment before a step.</p>';
+          return page(
+            "OpenJev",
+            about +
+              (S.set.openJev === "ready"
+                ? `${line("OpenJev is installed", "Ready", "")}${line("Let it see the screen", "Text boxes and Opensky’s bar are painted over. Slower.", sw(false, "liveLook", "Let it see the screen"))}<p class="tip">Nothing it reads leaves this computer.</p>`
+                : S.set.openJev === "getting"
+                  ? `${model}${line("Downloading: 40%", "", "")}${note}<div class="two">${b1("Cancel download", "")}</div>`
+                  : `${model}${S.set.openJev === "failed" ? '<p class="tip warn">The download failed. Try again.</p>' : ""}${note}<div class="two">${b1("Download 928 MB", "")}</div>`),
           );
         },
         livemodel() {
@@ -5984,6 +6004,41 @@
               () => {
                 S.set.liveOn = S.set.liveModel = true;
                 sett("live");
+              },
+            ],
+            [
+              "settings-openjev",
+              "Install OpenJev",
+              "What it is, how big it is and its license, before anything downloads.",
+              () => {
+                sett("openjev");
+              },
+            ],
+            [
+              "settings-openjev-getting",
+              "Downloading OpenJev",
+              "Progress, and a way to stop.",
+              () => {
+                S.set.openJev = "getting";
+                sett("openjev");
+              },
+            ],
+            [
+              "settings-openjev-failed",
+              "OpenJev didn’t arrive",
+              "What went wrong, and the button to try again.",
+              () => {
+                S.set.openJev = "failed";
+                sett("openjev");
+              },
+            ],
+            [
+              "settings-openjev-ready",
+              "OpenJev",
+              "Installed, with the choice to let it see the screen.",
+              () => {
+                S.set.openJev = "ready";
+                sett("openjev");
               },
             ],
             [

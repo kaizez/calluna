@@ -126,6 +126,8 @@ const { Hotkey, labels } = require("./hotkey");
 const { useConnectorFolder, installConnector } = require("./connector");
 const codex = require("./codex");
 const { OnDevice } = require("./on-device");
+const { OneJev } = require("./onejev");
+const { onejevModel } = require("./onejev-model");
 const { Setup } = require("./setup-window");
 const { Presence } = require("./presence");
 const { normalizeBaseUrl } = require("./gateway-url");
@@ -183,7 +185,7 @@ const { createShare, WorkScreen } = require("./share");
 const { Login, LOGIN_FLAG } = require("./login");
 const { trustSystem } = require("./certificates");
 const { LiveController } = require("./live-controller");
-const { createObserver } = require("./live-observe");
+const { createObserver, blank, textBoxes } = require("./live-observe");
 const { Ears } = require("./live-ears");
 const liveConfig = require("./live-config");
 const liveDesktop = require("./live-desktop");
@@ -840,7 +842,18 @@ function reviewMode() {
 const decisionEnv = liveConfig.takeDecisionEnvironment(process.env);
 const decision = () =>
   liveConfig.decisionSettings(config, safeStorage, decisionEnv);
-const liveModel = () => liveConfig.createModel(decision());
+// OneJev on this computer, made once the app knows where its data lives.
+let oneJev;
+const localModel = () =>
+  oneJev?.usable()
+    ? onejevModel({
+        server: () => oneJev.start(),
+        wantsPicture: config.liveLook === true,
+      })
+    : null;
+const liveModel = () =>
+  liveConfig.createModel(decision(), { local: localModel });
+const localSelected = () => decision()?.format === liveConfig.local;
 const liveOwns = () =>
   !waylandOnly &&
   config.liveAgent === true &&
@@ -863,6 +876,7 @@ const observer = createObserver({
     // The quicker read, of the first controls only. A look has to be recent.
     const found = await guard.access.run("snapshot", {});
     if (!found) return null;
+    liveBoxes = { at: Date.now(), parts: textBoxes(found, bounds) };
     const items = controlMap(found, bounds);
     return {
       items: [...items, ...(items.boxes ?? [])],
@@ -881,16 +895,39 @@ const observer = createObserver({
     };
   },
   // Opensky's own bar moves while it listens. That isn't news.
-  masked: () => {
-    if (!bar || bar.isDestroyed() || !bar.isVisible()) return [];
-    const area = coverage(bar.getBounds(), shared());
-    return area ? [{ x: area[0], y: area[1], w: area[2], h: area[3] }] : [];
-  },
+  masked: () => barArea(),
 });
+function barArea() {
+  if (!bar || bar.isDestroyed() || !bar.isVisible()) return [];
+  const area = coverage(bar.getBounds(), shared());
+  return area ? [{ x: area[0], y: area[1], w: area[2], h: area[3] }] : [];
+}
+// Where the text boxes were at the last look.
+let liveBoxes = null;
+// The screen for the model on this computer, with Opensky's bar and every text
+// box painted over. It is made for one decision and never saved. No picture at
+// all if the text boxes aren't all known.
+function livePicture() {
+  const seen = observer.latest();
+  // Boxes read before the picture was taken may have moved since.
+  if (!seen || !liveBoxes?.parts || liveBoxes.at < seen.at) return null;
+  if (Date.now() - seen.at > 2000) return null;
+  let image = nativeImage.createFromDataURL(seen.frame);
+  if (image.getSize().width > 768) image = image.resize({ width: 768 });
+  const { width, height } = image.getSize();
+  const bitmap = image.toBitmap();
+  if (!width || !height || bitmap.length !== width * height * 4) return null;
+  blank(bitmap, width, height, [...barArea(), ...liveBoxes.parts]);
+  return nativeImage
+    .createFromBitmap(bitmap, { width, height })
+    .toJPEG(80)
+    .toString("base64");
+}
 const liveMode = new LiveController({
   model: () => (liveOwns() ? liveModel() : null),
   execute: liveStep,
   observe: (options) => observer.observe(options),
+  picture: () => (localSelected() ? livePicture() : null),
   notes: () => memory?.context(),
   on: {
     goal(words, { final, fresh }) {
@@ -929,7 +966,7 @@ const liveMode = new LiveController({
       // An answer to a question goes on with the same request.
       task.finish(done || type === "ask", message);
       finish(message, done ? "done" : "reply");
-      if (!done && !failed && config.speakReplies !== false) sayAloud(message);
+      speakLive(done, message);
     },
     // Stop, a takeover, a “no” or a moved target. Only a person carries on.
     interrupted(reason) {
@@ -939,12 +976,23 @@ const liveMode = new LiveController({
       }
       onHold = { task: true, live: true, listening: voice, request };
       // Whoever called the step off has already said why.
-      if (reason !== "Cancelled") finish(tr(reason), "paused");
+      if (reason !== "Cancelled") {
+        finish(tr(reason), "paused");
+        speakLive(false, tr(reason));
+      }
       ui("held", true);
     },
     changed: () => liveChanged(),
   },
 });
+// Live steps are quiet. A question, a block or a failure is read aloud, and a
+// finished request only if someone asked for that. Never awaited, and Stop
+// speaking or a new request cuts it off.
+function speakLive(done, message) {
+  if (config.speakReplies === false) return;
+  if (!done) sayAloud(message);
+  else if (config.liveAcknowledge === true) sayAloud(tr("Done"));
+}
 let shownLive = "",
   liveNotice;
 function liveChanged() {
@@ -967,6 +1015,10 @@ function liveSettings() {
     model: saved?.model ?? "",
     hasKey: !!saved?.key,
     fromEnvironment: saved?.source === "environment",
+    acknowledge: config.liveAcknowledge === true,
+    look: config.liveLook === true,
+    selected: saved?.format === liveConfig.local,
+    local: oneJev?.state() ?? null,
     ...liveMode.view(),
   };
 }
@@ -1328,10 +1380,13 @@ function change(name, value) {
       "shareControls",
       "oneWindow",
       "liveAgent",
+      "liveLook",
     ].includes(name)
   )
     stop();
-  if (name === "liveAgent") liveMode.end();
+  if (name === "liveAgent" || name === "liveLook") liveMode.end();
+  // Off means its memory is given back.
+  if (name === "liveAgent" && !value) oneJev?.stop();
   refreshSettings();
   return settings();
 }
@@ -4256,10 +4311,43 @@ ipcMain.on("end", (event) => {
 ipcMain.on("hush", (event) => {
   if (fromBar(event)) stopSpeaking();
 });
-handle("liveModel", (input) => {
+// Choosing OneJev, or another model, ends what the last one was doing.
+function chooseLive(input) {
   write(liveConfig.saveDecision(config, input, safeStorage));
   stop();
   liveMode.end();
+  if (!localSelected()) oneJev?.stop();
+}
+// Only the buttons on its page download it. Nothing does so by itself.
+handle("onejev", async (action) => {
+  if (action === "download") {
+    const job = oneJev.download();
+    // The first model someone installs is the one they meant to use.
+    job?.then(() => {
+      // Without stopping anything: another AI may be busy with a request.
+      if (oneJev.complete() && !decision()) {
+        write(
+          liveConfig.saveDecision(
+            config,
+            { format: liveConfig.local },
+            safeStorage,
+          ),
+        );
+        refreshSettings();
+      }
+    });
+  } else if (action === "cancel") await oneJev.cancel();
+  else if (action === "use") {
+    if (!oneJev.complete()) throw Error("Install OpenJev first.");
+    // Also how to try again after it couldn't start.
+    oneJev.stop();
+    chooseLive({ format: liveConfig.local });
+  }
+  refreshSettings();
+  return settings();
+});
+handle("liveModel", (input) => {
+  chooseLive(input);
   refreshSettings();
   return settings();
 });
@@ -4400,7 +4488,11 @@ async function startListening(requested, automatic) {
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
-  if (owns) liveMode.setListening(true);
+  if (owns) {
+    liveMode.setListening(true);
+    // Loads it now, so that the first words don't wait for it.
+    if (localSelected()) oneJev.start().catch(() => {});
+  }
   return { capture: !compositor, rate: client.rate || 24000 };
 }
 // Prepare the local CLI during typing. No microphone, frames or prompt are sent.
@@ -5006,6 +5098,7 @@ function cleanup() {
   whisper?.close();
   kokoro?.close();
   onDevice?.close();
+  oneJev?.close();
   setup?.close();
 }
 if (
@@ -5118,6 +5211,12 @@ else
         translated: windows && app.runningUnderARM64Translation,
         folder: path.join(app.getPath("userData"), "models"),
         changed: (state) => setup?.send("onDevice", state),
+      });
+      oneJev = new OneJev({
+        programs: packagedPrograms("llama"),
+        translated: windows && app.runningUnderARM64Translation,
+        folder: path.join(app.getPath("userData"), "models"),
+        changed: () => refreshSettings(),
       });
       setup = new Setup({
         permissions: permissionState,

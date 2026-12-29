@@ -36,6 +36,39 @@ function share(before, after) {
   return changed / after.length;
 }
 
+// Paints over parts of a picture, given as shares from 0 to 1, with a small
+// margin. Used before a picture goes to the model on this computer.
+function blank(bitmap, width, height, parts, margin = 0.005) {
+  for (const m of parts) {
+    const left = Math.max(0, Math.floor((m.x - margin) * width)),
+      right = Math.min(width, Math.ceil((m.x + m.w + margin) * width)),
+      top = Math.max(0, Math.floor((m.y - margin) * height)),
+      bottom = Math.min(height, Math.ceil((m.y + m.h + margin) * height));
+    for (let y = top; y < bottom; y++)
+      for (let x = left; x < right; x++)
+        bitmap.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);
+  }
+  return bitmap;
+}
+
+// Where the text boxes are, as shares of the screen. Null if some may be
+// missing from the list, since their words couldn't be painted over.
+function textBoxes(snapshot, bounds) {
+  if (!Array.isArray(snapshot?.controls) || snapshot.truncated) return null;
+  const boxes = [];
+  for (const { role, x, y, width, height } of snapshot.controls) {
+    if (role !== "textbox") continue;
+    if (![x, y, width, height].every(Number.isFinite)) return null;
+    boxes.push({
+      x: (x - bounds.x) / bounds.width,
+      y: (y - bounds.y) / bounds.height,
+      w: width / bounds.width,
+      h: height / bounds.height,
+    });
+  }
+  return boxes;
+}
+
 function element({ role, label, name, x, y, w, h, target }) {
   return {
     id: target.control.id,
@@ -128,4 +161,4 @@ function createObserver({
   };
 }
 
-module.exports = { createObserver, greys, share, size };
+module.exports = { createObserver, greys, share, size, blank, textBoxes };

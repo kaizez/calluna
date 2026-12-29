@@ -81,9 +81,11 @@ While an annotation is pinned, its text, shape and position can be sent to your 
 
 ### Decision models
 
-The [live agent](docs/live-loop.md) is off until you turn it on, and does nothing until you give it a model. No model or key comes with Opensky.
+The [live agent](docs/live-loop.md) is off until you turn it on, and does nothing until you give it a model. No model weights or keys come with Opensky.
 
-**What goes to the model.** Only the address you entered, or `OPENSKY_DECISION_URL`, receives anything: the words of the request and the one before it, including unfinished ones, the name of the app in front, the names, kinds, places and checked state of controls in front, whether a text box has the keyboard, how much of the picture changed, recent steps and results, watches and your saved Kaori context. **Control names are sent even with Share button names off**, and they can include private text. It gets no picture, audio or text box contents. Words that are still unfinished are sent too.
+**OneJev on this computer.** Choosing **Download** fetches two files (928 MB) from a fixed revision on huggingface.co, and each is used only after its size and SHA-256 match. The bundled llama-server runs them on `127.0.0.1` with a random path, offline and with no web page. What it reads stays on this computer. With **Let it see the screen** on, which is off at first, it also gets a picture of the shared screen made for that one decision, with Opensky’s bar and the text boxes of the window in front painted over, and no picture if that window’s controls can’t all be listed. Text in other windows, or in fields that an app doesn’t report as text boxes, is not painted over. The picture isn’t saved.
+
+**What goes to a model at an address.** Only the address you entered, or `OPENSKY_DECISION_URL`, receives anything: the words of the request and the one before it, including unfinished ones, the name of the app in front, the names, kinds, places and checked state of controls in front, whether a text box has the keyboard, how much of the picture changed, recent steps and results, watches and your saved Kaori context. **Control names are sent even with Share button names off**, and they can include private text. It gets no picture, audio or text box contents. Words that are still unfinished are sent too.
 
 **What is looked at.** While the live agent is listening or has a request, Opensky reads the app in front and its controls and looks at the shared screen, up to about four times a second while you talk and every one to two seconds otherwise. Pictures stay on this computer: each is shrunk to 64 × 36 grey dots to notice changes, and the newest is kept in memory to check the next step against. Stop, Pause and End session end the looking.
 

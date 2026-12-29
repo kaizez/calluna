@@ -766,25 +766,32 @@ On Linux, people can choose how much mouse movement counts, under **Settings →
 
 ## The live agent
 
-Acting while you’re still talking: watch the screen, decide, do one step, check it and watch again. It’s off until you turn it on under **Settings → Live agent** and give it a **live model**. Without a model it says **Live model not configured** and Opensky works as it always has. No model comes with Opensky. [Setting it up](docs/live-loop.md).
+Acting while you’re still talking: watch the screen, decide, do one step, check it and watch again. It’s off until you turn it on under **Settings → Live agent** and give it a **live model**: OneJev on this computer, or one at an address you enter. Without a model it says **Live model not configured** and Opensky works as it always has. No model weights come with Opensky. [Setting it up](docs/live-loop.md).
 
 While it’s on, it owns your requests. Your AI is never asked about them, so two things can’t act on one sentence. Built-in commands, numbers and workflows still run on your computer first. With Gemini Live as your AI, Google turns your speech into words and nothing else: it gets no picture, and its replies and tool calls are ignored. With any other AI, or none, this computer turns your speech into words with Whisper.
 
 **What happens right away.** While you’re still talking, only steps that are easy to undo: moving the pointer, scrolling, opening a listed app, drawing a mark and waiting. **What waits for you to finish:** every click, typing and key press. **What always asks,** even with **Never** chosen: typing, **Send**, keys that need review, anything the model says pays, deletes, runs, sends, moves or agrees, a click on something like **Shut down** or **Restart**, and a click that no named button or box identifies.
 
+**OpenJev.** **Install OpenJev** puts [OneJev 1.6 0.8B](https://huggingface.co/OmniJev/OneJev1.6-0.8B) (Apache-2.0) on this computer: 928 MB, downloaded once, after you’ve seen the size and chosen **Download**. It needs 4 GB of memory and 2 GB of free space, and runs in the model server that the Windows and Mac installers include. It doesn’t chat or write. It picks, from a list of what could be done with the controls and apps that are there now, and Opensky builds the step. It can click a named control, open a listed app, scroll, press one of a few keys and type words that are the end of what you said or in quotes. It can’t draw marks, record, copy a region or use WhatsApp’s named targets. If it isn’t sure enough, it asks. If it isn’t installed or can’t start, requests go to your AI as usual.
+
+**Quiet by default.** A finished step is shown and not spoken. A question, a block or a failure is read aloud if spoken replies are on. **Say “Done”** adds a short reply after a finished request. Speech never delays a step.
+
 **Stopping.** **Pause** keeps the request and **Resume** takes it up again. **End session**, Stop and <kbd>Esc</kbd> drop it. New words replace the request. Saying no to a question ends it. The current request is shown on the **Live agent** page: the words, the app in front, the step, its result and what it’s watching for. It’s kept in memory only and is gone when Opensky quits. What lasts is only what you saved yourself, such as workflows and Kaori context.
 
 ### Rules
 
-| Rule       | What must stay true                                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **LIVE-1** | A decision model never sends input. Its steps are checked like any AI’s call and go through the same questions and checks.                 |
-| **LIVE-2** | No words are matched to commands to decide what to do. That is the model’s proposal, as structured data.                                   |
-| **LIVE-3** | While words are unfinished, nothing is clicked or typed and no key is pressed.                                                             |
-| **LIVE-4** | A click, typing or a key press is never retried. After a failure in carrying out a step, a person has to speak again or resume.            |
-| **LIVE-5** | No picture, audio or text box contents are kept in the live state or sent to a decision model. No model is used unless an address was set. |
-| **LIVE-6** | The live agent and your AI never act on the same request.                                                                                  |
-| **LIVE-7** | The live model never inherits **Never** from **Ask before**.                                                                               |
+| Rule        | What must stay true                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **LIVE-1**  | A decision model never sends input. Its steps are checked like any AI’s call and go through the same questions and checks.                                                                                   |
+| **LIVE-2**  | No words are matched to commands to decide what to do. That is the model’s proposal, as structured data.                                                                                                     |
+| **LIVE-3**  | While words are unfinished, nothing is clicked or typed and no key is pressed.                                                                                                                               |
+| **LIVE-4**  | A click, typing or a key press is never retried. After a failure in carrying out a step, a person has to speak again or resume.                                                                              |
+| **LIVE-5**  | No picture, audio or text box contents are kept in the live state, and none is sent to a model at an address. No model is used unless you set an address or chose OneJev.                                    |
+| **LIVE-6**  | The live agent and your AI never act on the same request.                                                                                                                                                    |
+| **LIVE-7**  | The live model never inherits **Never** from **Ask before**.                                                                                                                                                 |
+| **LIVE-8**  | A model download starts only from its **Download** button, and nothing is used until its checksum matches.                                                                                                   |
+| **LIVE-9**  | OneJev gets a picture only if **Let it see the screen** is on: on this computer, never saved, with Opensky’s bar and every listed text box painted over, and none at all if the text boxes aren’t all known. |
+| **LIVE-10** | No step waits for speech. A finished step is silent unless **Say “Done”** is on.                                                                                                                             |
 
 ### Screens
 
@@ -794,9 +801,17 @@ While it’s on, it owns your requests. Your AI is never asked about them, so tw
 <td align="center" width="33%"><img src="design/screens/settings-live.jpg" width="280" alt="Live agent"><br>Live agent<br><code>settings-live</code></td>
 <td align="center" width="33%"><img src="design/screens/settings-live-model.jpg" width="280" alt="Live model"><br>Live model<br><code>settings-live-model</code></td>
 </tr>
+<tr>
+<td align="center" width="33%"><img src="design/screens/settings-openjev.jpg" width="280" alt="Install OpenJev"><br>Install OpenJev<br><code>settings-openjev</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-openjev-getting.jpg" width="280" alt="Downloading OpenJev"><br>Downloading OpenJev<br><code>settings-openjev-getting</code></td>
+<td align="center" width="33%"><img src="design/screens/settings-openjev-failed.jpg" width="280" alt="OpenJev didn’t arrive"><br>OpenJev didn’t arrive<br><code>settings-openjev-failed</code></td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="design/screens/settings-openjev-ready.jpg" width="280" alt="OpenJev"><br>OpenJev<br><code>settings-openjev-ready</code></td>
+</tr>
 </table>
 
-**Code and tests.** [live-controller.js](app/live-controller.js) runs [live-agent.js](app/live-agent.js) in the app. [live-observe.js](app/live-observe.js) looks, [live-ears.js](app/live-ears.js) listens, [live-config.js](app/live-config.js) and [decision-model.js](app/decision-model.js) reach the model, and `liveStep` in [main.js](app/main.js) carries out a step. Tests: [live app](test/live-app.test.js), [live agent](test/live-agent.test.js), [decision model](test/decision-model.test.js).
+**Code and tests.** [live-controller.js](app/live-controller.js) runs [live-agent.js](app/live-agent.js) in the app. [live-observe.js](app/live-observe.js) looks, [live-ears.js](app/live-ears.js) listens, [live-config.js](app/live-config.js) and [decision-model.js](app/decision-model.js) reach the model, and `liveStep` in [main.js](app/main.js) carries out a step. [onejev.js](app/onejev.js) installs and serves OneJev, and [onejev-model.js](app/onejev-model.js) turns its choices into proposals. Tests: [live app](test/live-app.test.js), [live agent](test/live-agent.test.js), [decision model](test/decision-model.test.js), [OneJev](test/onejev.test.js) and [its adapter](test/onejev-model.test.js).
 
 ## Pointing things out
 

@@ -1,10 +1,24 @@
 # The live agent
 
-Opensky can act while you’re still talking: it watches the screen, lets a model decide the next step, does it, checks it and watches again. It’s **off** until you turn it on, and **no model comes with it**. There’s no bundled OneJev, OpenJev or Laya model, and none of their own interfaces has been tried.
+Opensky can act while you’re still talking: it watches the screen, lets a model decide the next step, does it, checks it and watches again. It’s **off** until you turn it on, and **no model weights come with it**. You can install [OneJev](#openjev-on-this-computer) on this computer, or point it at a model of your own.
 
-It’s tested on Linux with scripted models and a stand-in desktop. **It hasn’t been tried with a real decision model or on a real Windows desktop.**
+It’s tested on Linux with scripted models and a stand-in desktop. **It hasn’t been tried on a real Windows desktop.**
 
-## Turn it on
+## OpenJev on this computer
+
+1. Open **Settings → Live agent → Install OpenJev**, read the size and license, and choose **Download 928 MB**.
+2. It’s chosen for you if you had no live model. Otherwise choose **Use OpenJev**.
+3. Turn **Live agent** on.
+
+The model is [OneJev 1.6 0.8B](https://huggingface.co/OmniJev/OneJev1.6-0.8B) by the OmniJev team, Apache-2.0, in the [Q8_0 files by mradermacher](https://huggingface.co/mradermacher/OneJev1.6-0.8B-GGUF). It needs 4 GB of memory and 2 GB of free space. The Windows and Mac installers include the llama.cpp server that runs it. Linux packages don’t.
+
+It’s a decision model: it gives a probability for each of a list of options. [onejev-model.js](../app/onejev-model.js) gives it one list of what could be done now (click a named control, open an app, scroll, press a key, type, wait, finish or ask) and reads the probabilities the way [OneJev’s llama.cpp backend](https://github.com/OmniJev/OneJev) does. For typing it then asks which words, and for a click what the click would cause. The step’s confidence is the model’s probability, with the two multiplied for typing, and below 0.7 Opensky asks instead of acting. The host writes what should be seen afterwards, since the model can’t: a toggle flips, the list of controls changes, or another app comes to the front. A list that changed for another reason also counts, so a click is never offered twice for one request.
+
+**It isn’t instant.** Speech recognition, the model (one or two passes, on the processor) and the safety checks all come before a step. On a Raspberry Pi 5, a click took about 3 to 6 seconds of model time with six controls on screen; more controls take longer. It hasn’t been timed on Windows, and its accuracy hasn’t been measured beyond a few sample screens. **Let it see the screen** adds more time.
+
+**It understands less than a chat model.** It’s small, chiefly trained and tested in English, and can only choose what’s on the list. It asks when it isn’t sure.
+
+## Use your own model
 
 1. Run a model that answers over HTTP, on this computer, your network or a server over HTTPS.
 2. In Opensky, open **Settings → Live agent → Live model**. Enter the address, the model’s name, a key if it needs one and the format. Choose **Save**.
@@ -49,7 +63,7 @@ Built-in commands, numbers and workflows run on this computer as before, without
 The harness runs the app’s controller and `main.js` with a scripted model and a stand-in desktop. Nothing is clicked or typed.
 
 ```sh
-TMPDIR=/tmp node --test test/live-app.test.js test/live-agent.test.js test/decision-model.test.js
+TMPDIR=/tmp node --test test/live-app.test.js test/live-agent.test.js test/decision-model.test.js test/onejev.test.js test/onejev-model.test.js
 ```
 
 The scripted model is in [test/fixtures](../test/fixtures/fake-decision-model.js). It’s for tests only, and the app never uses it.
@@ -64,6 +78,7 @@ The scripted model is in [test/fixtures](../test/fixtures/fake-decision-model.js
 | [live-observe.js](../app/live-observe.js)                                          | The app in front, its controls, how much the picture changed          |
 | [live-ears.js](../app/live-ears.js)                                                | Unfinished and finished words from this computer’s speech to text     |
 | [decision-model.js](../app/decision-model.js)                                      | What a model is told and may answer, and both HTTP adapters           |
+| [onejev.js](../app/onejev.js), [onejev-model.js](../app/onejev-model.js)           | Installing and serving OneJev, and reading its choices                |
 | [live-config.js](../app/live-config.js), [live-desktop.js](../app/live-desktop.js) | The saved model, and the steps that always ask                        |
 
 A step is carried out by `liveStep` in [main.js](../app/main.js): it takes a fresh picture, checks that the place the model chose hasn’t changed, and sends the step through the same binding, checks and questions as any AI’s call.

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld("sky", {
         "voicePreview",
         "liveModel",
         "liveControl",
+        "onejev",
       ].includes(name)
     )
       return ipc.invoke(name, ...args);

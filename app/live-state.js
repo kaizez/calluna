@@ -67,6 +67,8 @@ class LiveState {
     this.intent = 0;
     this.scene = 0;
     this.visual = 0;
+    // Raised when the named controls differ, and not for a changed picture.
+    this.listing = 0;
     this.sequence = 0;
     this.seen = new Map();
     this.watchId = 0;
@@ -117,6 +119,7 @@ class LiveState {
       this.elements.clear();
       this.complete = false;
       this.seen.delete("uia");
+      this.listing++;
     }
     this.app = app;
     this.scene++;
@@ -145,6 +148,14 @@ class LiveState {
     const removed = [...this.elements.keys()].filter((id) => !next.has(id));
     const different =
       !!added.length || !!removed.length || complete !== this.complete;
+    const listed = (all) =>
+      JSON.stringify(
+        [...all.values()]
+          .map((each) => [each.role, each.name, each.enabled, each.checked])
+          .map((each) => JSON.stringify(each))
+          .sort(),
+      );
+    if (listed(next) !== listed(this.elements)) this.listing++;
     this.elements = next;
     this.complete = complete;
     if (!different) return false;
@@ -200,6 +211,7 @@ class LiveState {
       sequence: this.sequence,
       scene: this.scene,
       visual: this.visual,
+      listing: this.listing,
     };
   }
   // Seen recently enough to act on.
@@ -243,12 +255,23 @@ class LiveState {
         ? true
         : null;
     }
+    if (type === "left")
+      return newer("app") && this.app?.foreground
+        ? this.app.foreground !== condition.app
+        : null;
     if (!newer("uia")) return null;
-    const found = [...this.elements.values()].some(
+    if (type === "controls_changed")
+      return since && this.listing > since.listing ? true : null;
+    const matches = [...this.elements.values()].filter(
       (each) =>
         folded(each.name) === folded(condition.name) &&
         (!condition.role || each.role === condition.role),
     );
+    const found = matches.length > 0;
+    if (type === "checked")
+      return found
+        ? matches.some((each) => each.checked === condition.equals)
+        : null;
     if (type === "visible") return found || (this.complete ? false : null);
     return found ? false : this.complete ? true : null;
   }

@@ -2,7 +2,7 @@
 
 # Every screen
 
-112 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
+116 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
 
 - [Setup](#setup) (8)
 - [Choose your AI](#choose-your-ai) (16)
@@ -11,7 +11,7 @@
 - [The bar](#the-bar) (11)
 - [Asking first](#asking-first) (8)
 - [On screen marks](#on-screen-marks) (4)
-- [Settings](#settings) (24)
+- [Settings](#settings) (28)
 - [Menus](#menus) (6)
 - [When something is off](#when-something-is-off) (14)
 - [Updates](#updates) (5)
@@ -446,6 +446,30 @@
 `settings-live` · Who receives the words, what it’s doing and how to stop it.
 
 <img src="screens/settings-live.jpg" width="500" alt="Live agent" />
+
+### Install OpenJev
+
+`settings-openjev` · What it is, how big it is and its license, before anything downloads.
+
+<img src="screens/settings-openjev.jpg" width="500" alt="Install OpenJev" />
+
+### Downloading OpenJev
+
+`settings-openjev-getting` · Progress, and a way to stop.
+
+<img src="screens/settings-openjev-getting.jpg" width="500" alt="Downloading OpenJev" />
+
+### OpenJev didn’t arrive
+
+`settings-openjev-failed` · What went wrong, and the button to try again.
+
+<img src="screens/settings-openjev-failed.jpg" width="500" alt="OpenJev didn’t arrive" />
+
+### OpenJev
+
+`settings-openjev-ready` · Installed, with the choice to let it see the screen.
+
+<img src="screens/settings-openjev-ready.jpg" width="500" alt="OpenJev" />
 
 ### Live model
 

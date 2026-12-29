@@ -8,6 +8,8 @@ const {
 } = require("./decision-model");
 
 const variable = "OPENSKY_DECISION_URL";
+// The format that means OneJev on this computer.
+const local = "onejev";
 
 // Read once at startup. The key then leaves the environment, so that no
 // program Opensky starts inherits it.
@@ -42,6 +44,8 @@ function decisionSettings(config, storage, env = process.env) {
     };
   }
   const saved = config.decision;
+  if (saved?.format === local)
+    return { url: "", format: local, model: "", key: "", source: "settings" };
   if (!saved?.url) return null;
   let key = "";
   if (saved.key) {
@@ -66,6 +70,11 @@ function saveDecision(config, input, storage) {
   if ([url, model, key].some((value) => typeof value !== "string"))
     throw Error("That setting couldn’t be changed.");
   const next = { ...config };
+  // The model on this computer has no address, name or key.
+  if (format === local) {
+    next.decision = { format: local };
+    return next;
+  }
   if (!url.trim()) {
     delete next.decision;
     return next;
@@ -87,7 +96,10 @@ function saveDecision(config, input, storage) {
   return next;
 }
 
+// `options.local` makes the model on this computer, or gives null if it isn't
+// installed or can't run here.
 function createModel(settings, options) {
+  if (settings?.format === local) return options?.local?.() ?? null;
   if (!settings?.url) return null;
   try {
     return settings.format === "openai"
@@ -105,4 +117,5 @@ module.exports = {
   saveDecision,
   createModel,
   variable,
+  local,
 };

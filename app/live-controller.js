@@ -15,13 +15,14 @@ class LiveController {
     model,
     execute,
     observe,
+    picture,
     notes,
     on = {},
     clock = Date.now,
     stall = stallMs,
     agentOptions = {},
   }) {
-    Object.assign(this, { execute, observe, notes, on, clock, stall });
+    Object.assign(this, { execute, observe, picture, notes, on, clock, stall });
     this.model = model;
     this.agentOptions = agentOptions;
     this.agent = null;
@@ -42,9 +43,18 @@ class LiveController {
       decideMs: model.decideMs ?? this.agentOptions.decideMs,
       clock: this.clock,
       model: {
+        hostBuilt: model.hostBuilt,
         decide: async (input, options) => {
           this.on.thinking?.();
-          const reply = await model.decide(input, options);
+          // Only a model on this computer asks for one. Without it, the
+          // words and controls go alone.
+          const image = model.wantsPicture
+            ? await Promise.resolve(this.picture?.()).catch(() => null)
+            : null;
+          const reply = await model.decide(input, {
+            ...options,
+            ...(image && { image }),
+          });
           this.error = "";
           return reply;
         },

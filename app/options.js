@@ -13,6 +13,10 @@ const options = {
   speakVoice: (value) => typeof value === "string" && value.length <= 120,
   voice: flag,
   liveAgent: flag,
+  // A short spoken “Done” after a live step. Off: it stays quiet.
+  liveAcknowledge: flag,
+  // Lets the model on this computer see the redacted screen. Off: text only.
+  liveLook: flag,
   autoListen: flag,
   localVoice: flag,
   slow: flag,

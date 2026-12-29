@@ -20,6 +20,7 @@ const { gated, careful } = require("../app/live-desktop");
 const { Guard } = require("../app/controls/guard");
 const { Gemini } = require("../app/gemini");
 const { fakeModel } = require("./fixtures/fake-decision-model");
+const { fakeLlama } = require("./fixtures/fake-llama");
 
 async function until(check, what = "condition") {
   for (let i = 0; i < 400; i++) {
@@ -422,7 +423,7 @@ test("Gemini Live as ears hears, and runs none of its calls", () => {
 
 // main.js with a stand-in Electron, to prove the wiring: who gets a request,
 // and that a live step meets the same question as any other.
-async function loadApp(t, { live, script }) {
+async function loadApp(t, { live, script, settings = {}, oneJev }) {
   const requests = [];
   const server = http.createServer((request, response) => {
     let body = "";
@@ -530,11 +531,13 @@ async function loadApp(t, { live, script }) {
       close() {}
     },
   });
-  const ends = [];
+  const ends = [],
+    spoken = [];
   const webContents = {
     mainFrame: {},
     send(_channel, name, data) {
       if (name === "end") ends.push(data);
+      if (name === "speak") spoken.push(data.text);
       if (name === "media")
         queueMicrotask(() =>
           ipcMain.emit(
@@ -553,21 +556,33 @@ async function loadApp(t, { live, script }) {
     isVisible: () => false,
   };
   const main = require.resolve("../app/main");
-  const env = {
-    OPENSKY_DECISION_URL:
-      "http://127.0.0.1:" + server.address().port + "/decide",
-  };
+  // With OneJev there is no address at all.
+  const env = oneJev
+    ? {}
+    : {
+        OPENSKY_DECISION_URL:
+          "http://127.0.0.1:" + server.address().port + "/decide",
+      };
   compileFunction(
     fs.readFileSync(main, "utf8") +
       `
       bar=fakeBar;
       visibility={park(){},restore(){},review(){}};
       refreshSettings=()=>{};
-      config={liveAgent:live};
+      config={liveAgent:live,...fakeSettings};
+      oneJev=fakeOneJev;
       fakeBar.hear=liveHeard;
       fakeBar.quit=()=>{stop();liveMode.end();live=null;clearTimeout(idleTimer)};
-    `.replace("config={liveAgent:live}", "config={liveAgent:fakeLive}"),
-    ["require", "__dirname", "fakeBar", "process", "fakeLive"],
+    `.replace("config={liveAgent:live,", "config={liveAgent:fakeLive,"),
+    [
+      "require",
+      "__dirname",
+      "fakeBar",
+      "process",
+      "fakeLive",
+      "fakeSettings",
+      "fakeOneJev",
+    ],
     { filename: main },
   )(
     createRequire(main),
@@ -575,12 +590,14 @@ async function loadApp(t, { live, script }) {
     bar,
     Object.create(process, { env: { value: env } }),
     live,
+    settings,
+    oneJev,
   );
   t.after(() => bar.quit());
   const [command] = ipcMain.listeners("command");
   const type = (text) =>
     command({ sender: webContents, senderFrame: webContents.mainFrame }, text);
-  return { type, bar, requests, conversation, questions, ends };
+  return { type, bar, requests, conversation, questions, ends, spoken };
 }
 
 test("in the app, a typed request goes to the live model and asks first", async (t) => {
@@ -618,4 +635,67 @@ test("in the app, live agent off leaves requests with the AI", async (t) => {
   await app.type("describe this picture");
   await until(() => app.conversation.length, "the AI");
   assert.deepEqual(app.requests, []);
+});
+
+test("in the app, a finished live request is silent unless asked for", async (t) => {
+  const quiet = await loadApp(t, { live: true, script: [{ status: "done" }] });
+  await quiet.type("is it saved");
+  await until(() => quiet.ends.length, "the end");
+  assert.deepEqual(quiet.spoken, []);
+  const spoken = await loadApp(t, {
+    live: true,
+    script: [{ status: "done" }],
+    settings: { liveAcknowledge: true },
+  });
+  await spoken.type("is it saved");
+  await until(() => spoken.spoken.length, "the reply");
+  assert.deepEqual(spoken.spoken, ["Done"]);
+});
+
+test("in the app, a question is read aloud and never holds up the next step", async (t) => {
+  const app = await loadApp(t, {
+    live: true,
+    script: [
+      { status: "ask", reason: "Which file?" },
+      act("wait"),
+      { status: "done" },
+    ],
+  });
+  await app.type("open the file");
+  await until(() => app.spoken.length, "the question");
+  assert.deepEqual(app.spoken, ["Which file?"]);
+  // The voice never says it finished. The next request runs all the same.
+  await app.type("the second one");
+  await until(() => app.ends.length === 2, "the end");
+  assert.equal(app.ends.at(-1).kind, "done");
+});
+
+test("in the app, OneJev takes a request with no address set up", async (t) => {
+  const llama = fakeLlama(() => "nothing:");
+  const original = globalThis.fetch;
+  globalThis.fetch = llama.request;
+  t.after(() => (globalThis.fetch = original));
+  let usable = true;
+  const app = await loadApp(t, {
+    live: true,
+    script: [],
+    settings: { decision: { format: "onejev" } },
+    oneJev: {
+      usable: () => usable,
+      start: llama.server,
+      state: () => ({}),
+      stop() {},
+      close() {},
+    },
+  });
+  await app.type("is it saved");
+  await until(() => app.ends.length, "the end");
+  assert.equal(app.ends.at(-1).kind, "done");
+  assert.ok(llama.calls.some((each) => each.path === "/completion"));
+  assert.deepEqual(app.requests, []);
+  assert.deepEqual(app.conversation, []);
+  // Removed or unable to run: the AI gets requests as it always did.
+  usable = false;
+  await app.type("describe this picture");
+  await until(() => app.conversation.length, "the AI");
 });

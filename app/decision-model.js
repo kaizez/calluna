@@ -43,12 +43,31 @@ const conditions = {
   changed: [],
   all: ["of"],
 };
-function condition(value, nested = false) {
-  if (!plain(value) || !Object.hasOwn(conditions, value.type))
+// Narrower ones for proposals that Opensky's own code builds around a model
+// that only picks from a list. A model that writes proposals can't use them.
+const hostConditions = {
+  checked: ["name", "role", "equals"],
+  left: ["app"],
+  controls_changed: [],
+};
+function condition(value, nested = false, host = false) {
+  const known = host ? { ...conditions, ...hostConditions } : conditions;
+  if (!plain(value) || !Object.hasOwn(known, value.type))
     throw new InvalidProposal("Unknown condition.");
   const { type } = value;
-  only(value, ["type", ...conditions[type]], "A condition");
-  if (type === "changed") return { type };
+  only(value, ["type", ...known[type]], "A condition");
+  if (type === "changed" || type === "controls_changed") return { type };
+  if (type === "left") return { type, app: words(value.app, 120, "app") };
+  if (type === "checked") {
+    if (typeof value.equals !== "boolean")
+      throw new InvalidProposal("equals must be true or false.");
+    return {
+      type,
+      name: words(value.name, 120, "name"),
+      ...(value.role == null ? {} : { role: words(value.role, 40, "role") }),
+      equals: value.equals,
+    };
+  }
   if (type === "foreground") return { type, app: words(value.app, 120, "app") };
   if (type === "visible" || type === "gone")
     return {
@@ -72,13 +91,13 @@ function condition(value, nested = false) {
     value.of.length > 4
   )
     throw new InvalidProposal("all takes 1 to 4 simple conditions.");
-  return { type, of: value.of.map((each) => condition(each, true)) };
+  return { type, of: value.of.map((each) => condition(each, true, host)) };
 }
 
 // Steps whose result has to be seen before anything else happens.
 const consequential = (step) => mutates(step) || step.action === "target";
 
-function proposal(value, offered) {
+function proposal(value, offered, host) {
   only(
     value,
     [
@@ -113,7 +132,7 @@ function proposal(value, offered) {
       if (ttl != null && !(Number.isFinite(ttl) && ttl > 0))
         throw new InvalidProposal("ttl_ms must be above 0.");
       watch = {
-        condition: condition(value.watch.condition),
+        condition: condition(value.watch.condition, false, host),
         ttlMs: ttl ?? undefined,
         note:
           value.watch.note == null
@@ -147,9 +166,13 @@ function proposal(value, offered) {
     };
   }
   const precondition =
-    value.precondition == null ? null : condition(value.precondition);
+    value.precondition == null
+      ? null
+      : condition(value.precondition, false, host);
   const expected =
-    value.expected_result == null ? null : condition(value.expected_result);
+    value.expected_result == null
+      ? null
+      : condition(value.expected_result, false, host);
   if (consequential(step) && (!precondition || !expected))
     throw new InvalidProposal(
       "This action needs a precondition and an expected result.",
@@ -157,7 +180,9 @@ function proposal(value, offered) {
   // Any change at all, even an unrelated one, only shows that a scroll moved.
   const vague = (each) =>
     each?.type === "changed" || (each?.type === "all" && each.of.some(vague));
-  if (step.action !== "scroll" && vague(expected))
+  // Typed text and keys often show only in the picture, which the host knows.
+  const unseen = host && ["type", "press"].includes(step.action);
+  if (step.action !== "scroll" && !unseen && vague(expected))
     throw new InvalidProposal("Say what should be seen after this action.");
   return {
     status,
@@ -171,13 +196,13 @@ function proposal(value, offered) {
 }
 
 // The whole reply is refused if any part of it is wrong. Best comes first.
-function proposals(reply, offered = actions) {
+function proposals(reply, offered = actions, { hostBuilt = false } = {}) {
   only(reply, ["proposals"], "A reply");
   const list = reply.proposals;
   if (!Array.isArray(list) || !list.length || list.length > 5)
     throw new InvalidProposal("Give 1 to 5 proposals.");
   return list
-    .map((each) => proposal(each, offered))
+    .map((each) => proposal(each, offered, hostBuilt))
     .sort((a, b) => b.confidence - a.confidence);
 }
 
